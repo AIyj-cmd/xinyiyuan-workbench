@@ -7,7 +7,7 @@ import { healthTargets } from '../chrome-binding/platform-link.mjs';
 import { openStore } from '../lib/store.mjs';
 import { createWorkbenchServer } from '../server.mjs';
 
-test('自定义平台可建任务，移除后保留快照、回执、筛选及任务包，恢复复用原渠道', async t => {
+test('自定义平台可建任务，移除后保留快照、回执、筛选和正文，恢复复用原渠道', async t => {
   const server = createWorkbenchServer({ databasePath: ':memory:' });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   t.after(() => new Promise(resolve => server.close(resolve)));
@@ -27,7 +27,6 @@ test('自定义平台可建任务，移除后保留快照、回执、筛选及�
   const input = { name: '行业内容中心', url: 'https://NEWS.example.test/admin' };
   const channel = await read('platforms', 'POST', input);
   assert.equal(channel.custom, true);
-  assert.equal(channel.skillAvailable, false);
   assert.equal(channel.url, 'https://news.example.test/admin');
   assert.equal((await request('platforms', 'POST', input)).status, 409);
   assert.equal((await request('platforms', 'POST', { ...input, name: '重复后台' })).status, 409);
@@ -46,7 +45,7 @@ test('自定义平台可建任务，移除后保留快照、回执、筛选及�
   assert.equal(record.matched, 1);
   assert.equal(record.jobs[0].publication.state, 'published');
   assert.equal((await read('jobs/' + job.id)).snapshot.body, '库存核对');
-  assert.equal((await read('jobs/' + job.id + '/packet')).platform.name, input.name);
+  assert.equal((await request('jobs/' + job.id + '/packet')).status,404);
   assert.equal((await read('workspace')).jobs.length, 1);
   assert.equal((await read(path + '/restore', 'POST')).id, channel.id);
   assert.equal((await read('jobs', 'POST', {draftId: next.id, platformIds: [channel.id]})).createdCount, 1);
@@ -65,9 +64,6 @@ test('保存到磁盘的移除状态跨重启有效，重新添加内置平台�
   });
   const draftIds = Array.from({ length:10 }, (_, i) => store.createDraft({ title: '排期稿 ' + i, body: '正文' }).id);
   const { batch } = store.createBatch('toutiao', { draftIds, firstAt:null });
-  store.startQueueRun({ batch:batch.id, platform:'toutiao', account:'key', accountName:'测试账号', due:Date.now()+60000 });
-  assert.throws(() => store.setPlatformEnabled('toutiao', false), { status:409 });
-  assert.ok(store.cancelWaitingRun(batch.id));
   store.setPlatformEnabled('toutiao', false);
   assert.throws(() => store.createBatch('toutiao', {draftIds, firstAt:null}), {status:409});
   store.close();

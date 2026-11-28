@@ -3,27 +3,25 @@ import { randomUUID } from 'node:crypto';
 import { mkdtemp,rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { createWorkbenchServer } from '../server.mjs';
 import { openStore } from '../lib/store.mjs';
-import { recordDraftOutcome } from '../lib/publishing-log.mjs';
 
 const time=Date.parse('2026-11-24T16:00:00Z');
 const result=(overrides={})=>({at:time,source:'service',module:'drafts',action:'保存稿件',result:'success',...overrides});
 
-test('只保存有业务结果的操作：成功与失败保留，浏览、委托开始及内部步骤不入库',()=>{
+test('只保存有业务结果的操作：成功与失败保留，浏览及内部步骤不入库',()=>{
   const s=openStore(':memory:',()=>time);
   try{
     for(const e of [
       {source:'ui',action:'滚动 · 表格行',result:'recorded'},
       {action:'查看稿件'}, {action:'查看记录'}, {action:'创建发布任务',detail:'新增 0 条'},
-      {module:'queue',action:'委托 Agent 发布'}, {source:'agent',action:'操作平台提交按钮'},
-      {source:'agent',module:'mail',action:'完成官网邮件整理',detail:'定时收取 · 新增 0 封'},
+      {module:'queue',action:'选择排期'},
+      {source:'service',module:'mail',action:'完成官网邮件整理',detail:'手动收取 · 新增 0 封'},
     ])s.logs.append(result(e));
     assert.equal(s.logs.list().total,0);
     s.logs.append(result());
-    s.logs.append(result({module:'queue',action:'委托 Agent 发布',result:'failed'}));
+    s.logs.append(result({module:'queue',action:'保存发布排期',result:'failed'}));
     assert.equal(s.logs.list().total,2);
   }finally{s.close();}
 });
@@ -47,38 +45,20 @@ test('任务结果按北京时间跨日筛选，翻页时保留原顺序',()=>{
   }finally{s.close();}
 });
 
-test('旧版点击和过程记录迁移清理，原始任务结果在重启后完整保留',async t=>{
-  const dir=await mkdtemp(join(tmpdir(),'activity-outcomes-')),path=join(dir,'workbench.sqlite');
+test('重新打开数据库后历史记录仍可读取', async t => {
+  const dir=await mkdtemp(join(tmpdir(),'activity-history-')),path=join(dir,'workbench.sqlite');
   t.after(()=>rm(dir,{recursive:true,force:true}));
-  let s=openStore(path);
-  s.logs.append(result({source:'agent',module:'queue',action:'完成发布排期',detail:'已提交 10 篇'}));
-  const original=s.logs.list().rows[0];s.close();
-  const db=new DatabaseSync(path);
-  db.exec('DELETE FROM activity_install WHERE version=2');
-  const insert=db.prepare("INSERT INTO activity_events(event_key,at,source,module,action,result,detail,trace,ref) VALUES(?,?,?,?,?,?,'','','')");
-  for(let i=0;i<550;i++)insert.run(randomUUID(),time,'ui','logs','滚动 · 表格行','recorded');
-  insert.run(randomUUID(),time,'service','drafts','查看稿件','success');
-  insert.run(randomUUID(),time,'agent','queue','填写平台编辑器','success');
-  db.close();
-  for(let i=0;i<2;i++){
-    s=openStore(path);
-    assert.equal(s.logs.list().total,1);
-    assert.deepEqual(s.logs.list().rows[0],original);s.close();
-  }
-});
-
-test('单篇草稿 Agent 完成或失败各一条，只保留结果摘要',async t=>{
-  const dir=await mkdtemp(join(tmpdir(),'agent-outcome-')),path=join(dir,'workbench.sqlite');
-  t.after(()=>rm(dir,{recursive:true,force:true}));
-  const s=openStore(path), previous=process.env.WORKBENCH_DATA_DIR, id=randomUUID();
-  process.env.WORKBENCH_DATA_DIR=dir;
-  try{
-    assert.equal(await recordDraftOutcome('toutiao',id,async()=>42),42);
-    await assert.rejects(recordDraftOutcome('toutiao',id,async()=>{throw Error('内部回复内容');}),/内部回复内容/);
-    const {rows}=s.logs.list();
-    assert.deepEqual(rows.map(r=>r.result).sort(),['failed','success']);
-    assert.ok(!JSON.stringify(rows).includes('内部回复内容'));
-  }finally{s.close();if(previous===undefined)delete process.env.WORKBENCH_DATA_DIR;else process.env.WORKBENCH_DATA_DIR=previous;}
+  const store=openStore(path);
+  store.logs.append(result());
+  store.db.prepare(`INSERT INTO activity_events
+    (event_key,at,source,module,action,result,detail,trace,ref,historical)
+    VALUES('prior-release',?,'agent','queue','历史提交回执','success','已接收','','',1)`).run(time);
+  const original=store.logs.list().rows;
+  assert.equal(original.length,2);
+  store.close();
+  const reopened=openStore(path);
+  try {assert.deepEqual(reopened.logs.list().rows,original);}
+  finally {reopened.close();}
 });
 
 test('旧定时稿沿用获得结果的时间，单独的撤回记录不产生新的提交',()=>{

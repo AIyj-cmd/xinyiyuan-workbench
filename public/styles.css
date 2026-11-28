@@ -157,10 +157,7 @@ h1, h2 { text-wrap: balance; }
   white-space: nowrap;
   text-decoration: none;
 }
-.local-badge:hover, a.header-chip:hover, button.header-chip:hover { color: var(--color-ink); background: var(--color-subtle); }
-.skill-entry::after { content: ""; width: .38em; height: .38em; border: solid currentColor; border-width: 1.5px 1.5px 0 0; transform: rotate(45deg); margin-inline: .05em .12em; }
-button.status.skill-entry { border: 0; }
-button.status.skill-entry:hover { text-decoration: underline; }
+a.header-chip:hover { color: var(--color-ink); background: var(--color-subtle); }
 .connection-dot, .mini-dot {
   display: inline-block;
   flex: none;
@@ -632,7 +629,6 @@ td time { white-space: nowrap; }
 .platform-restore li { display: flex; align-items: center; gap: .55rem; padding: .25rem 0; overflow-wrap: anywhere; }
 .platform-restore .platform-mark { width: 1.5rem; height: 1.5rem; }
 .platform-restore button { margin-inline-start: auto; flex: none; }
-.custom-skill-path { overflow-wrap: anywhere; color: var(--color-muted); }
 .binding-overview {
   display: flex;
   align-items: center;
@@ -669,7 +665,6 @@ td time { white-space: nowrap; }
 .platform-account div { display: grid; grid-template-columns: 4.25rem minmax(0, 1fr); gap: .25rem; }
 .platform-account dt { color: var(--color-muted); }
 .platform-account dd, .modal-info dd { overflow-wrap: anywhere; }
-.platform-skill { margin-block-start: .65rem; }
 .modal-info .binding-steps { margin-block-start: .65rem; }
 .binding-steps code { overflow-wrap: anywhere; }
 
@@ -725,35 +720,6 @@ dialog {
   box-shadow: 0 1rem 3rem var(--color-shadow);
 }
 dialog.modal-wide { max-width: min(42rem, calc(100% - 2rem)); }
-dialog.skill-dialog { max-width: min(47rem, calc(100% - 1.5rem)); }
-.skill-dialog #modal-content { display: flex; flex-direction: column; max-height: min(84dvh, 50rem); }
-.skill-directory { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; min-block-size: 0; margin: 0; padding: .25rem 1.35rem 1.35rem; overflow: auto; overscroll-behavior: contain; list-style: none; }
-.skill-directory li { min-width: 0; }
-.skill-directory button { display: flex; align-items: center; gap: .65rem; width: 100%; height: 100%; min-height: 4.7rem; padding: .65rem .75rem; text-align: start; background: var(--color-paper); border: 1px solid var(--color-border-strong); border-radius: var(--radius-control); color: var(--color-ink); }
-.skill-directory button:enabled:hover { border-color: var(--color-accent); background: var(--color-accent-soft); }
-.skill-directory button:disabled { opacity: 1; cursor: default; border-color: var(--color-border); }
-.skill-directory button > .icon { margin-inline-start: auto; color: var(--color-accent); }
-.skill-directory button:disabled > .icon { display: none; }
-.skill-directory-label { display: grid; gap: .22rem; min-width: 0; overflow-wrap: anywhere; }
-.skill-directory-label strong { font-size: .93rem; line-height: 1.3; }
-.skill-directory-label [data-platform-skill] { color: var(--color-muted); font-size: .78rem; }
-.skill-directory button:enabled [data-platform-skill] { color: var(--color-green); }
-.skill-reader { display: flex; flex-direction: column; min-height: 0; }
-.skill-tools { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .5rem; padding: 0 1.35rem .75rem; border-bottom: 1px solid var(--color-border); }
-.skill-location { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; min-width: 0; color: var(--color-muted); font-size: .82rem; }
-.skill-location code { overflow-wrap: anywhere; }
-.skill-location select { max-width: 100%; padding: .2rem .45rem; border: 1px solid var(--color-border-strong); border-radius: var(--radius-control); color: var(--color-ink); background: var(--color-paper); }
-.skill-return { align-self: flex-start; margin: .6rem 1.35rem 0; }
-.skill-page { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 1rem 1.35rem 1.4rem; }
-.skill-page:focus-visible { outline-offset: -3px; }
-.skill-page [data-message]:empty { display: none; }
-.skill-prose.markdown { min-height: 0; padding: 0; border: 0; overflow: visible; line-height: 1.72; font-size: .94rem; }
-.skill-prose h1 { font-size: 1.38rem; line-height: 1.4; }
-.skill-prose h2 { font-size: 1.08rem; margin-block-start: 1.3rem; }
-.skill-prose li + li { margin-block-start: .4rem; }
-.skill-prose th, .skill-prose td { padding: .45rem .65rem; white-space: normal; }
-.skill-prose pre, .skill-source { border-radius: var(--radius-control); }
-.skill-source { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: .86rem/1.65 var(--font-mono); }
 dialog:modal { overscroll-behavior: contain; }
 dialog::backdrop { background: var(--color-backdrop); overflow: hidden; overscroll-behavior: contain; }
 .modal-head { display: flex; gap: .65rem; justify-content: space-between; padding: 1.2rem 1.35rem .9rem; }
@@ -850,7 +816,6 @@ dialog::backdrop { background: var(--color-backdrop); overflow: hidden; overscro
   .platform-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 48rem) {
-  .skill-directory { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .topbar-inner { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .65rem .8rem; padding-block: .85rem 1rem; }
   .wordmark { grid-column: 1; }
   .station-nav { grid-column: 1 / -1; grid-row: 2; width: fit-content; max-inline-size: 100%; overflow-x: auto; }
@@ -891,8 +856,6 @@ dialog::backdrop { background: var(--color-backdrop); overflow: hidden; overscro
   .draft-actions { gap: 0; }
   .draft-actions .btn { padding-inline: .27rem; }
   .draft-read-pane { padding-inline: .9rem; }
-  .skill-directory { padding-inline: .9rem; gap: .45rem; }
-  .skill-directory button { gap: .45rem; padding: .55rem; }
   .board-channels { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .feature-panel { grid-template-columns: minmax(0, 1fr); }
   .feature-stage { justify-items: start; min-block-size: auto; padding: 1.65rem .4rem .55rem; }
@@ -911,12 +874,9 @@ dialog::backdrop { background: var(--color-backdrop); overflow: hidden; overscro
   .choice-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .modal-form > .field, .manual-state, .platform-picker, .form-error { margin-inline: .9rem; }
   .modal-head, .modal-info, .modal-actions, .form-footer, .editor-fields, .editor-body { padding-inline: .9rem; }
-  .skill-tools, .skill-page { padding-inline: .9rem; }
-  .skill-prose th, .skill-prose td { padding: .42rem .35rem; }
   .editor input, .editor textarea, .modal-form input:not([type="checkbox"]), .modal-form textarea, .modal-form select { font-size: 1rem; }
 }
 @media (max-width: 22rem) {
-  .skill-directory { grid-template-columns: minmax(0, 1fr); }
   .station-nav a { padding-inline: .49rem; }
   .platform-card-head { flex-wrap: wrap; }
 }
@@ -965,11 +925,9 @@ dialog::backdrop { background: var(--color-backdrop); overflow: hidden; overscro
 .saved-batch + .saved-batch { border-top: 1px solid var(--color-border); }
 .batch-identity, .batch-actions { display: flex; gap: .55rem; align-items: center; }
 .batch-actions { flex-wrap: wrap; }
-.saved-batch small, .batch-empty, .batch-execution p { display: block; color: var(--color-muted); font-size: .86rem; }
+.saved-batch small, .batch-empty { display: block; color: var(--color-muted); font-size: .86rem; }
 .saved-batch small { margin-top: .25rem; overflow-wrap: anywhere; }
-.batch-execution { padding: .4rem 1.35rem 1.1rem; }
-.batch-execution p { margin: .4rem 0 .7rem; }
-.batch-execution p:empty { display: none; }
+.batch-receipts { padding: .4rem 1.35rem 1.1rem; }
 .batch-plan summary, .modal-actions summary { cursor: pointer; padding: .4rem 0; }
 .status-awaiting_receipt { background: var(--color-orange-soft); color: var(--color-orange-dark); }
 .status-planned { background: var(--color-accent-soft); color: var(--color-accent); }
@@ -1088,24 +1046,6 @@ dialog::backdrop { background: var(--color-backdrop); overflow: hidden; overscro
   .wl-row-actions button + button { margin-inline-start: .25rem; }
 }
 
-.model-dialog label { font-size:.9rem; font-weight:620; }
-.model-dialog [hidden] { display:none; }
-.model-settings-body { display:grid; gap:.9rem; padding:.15rem 1.35rem .9rem; }
-.model-option-group { border:0; margin:0; padding:0 0 .8rem; border-bottom:1px solid var(--color-border); min-width:0; }
-.model-option-group legend { padding:0; margin-bottom:.4rem; font-weight:700; }
-.model-fields { display:grid; grid-template-columns:minmax(0,2fr) minmax(7rem,1fr); gap:.7rem; }
-.model-fields .field:only-child { grid-column:1/-1; }
-.model-settings-body .field { min-width:0; }
-.model-option-group [data-custom], .model-connection > :not(summary) { margin-top:.6rem; }
-.model-connection summary { cursor:pointer; font-weight:650; }
-.model-settings-body p,.model-catalog [role=status] { font-size:.85rem; color:var(--color-muted); overflow-wrap:anywhere; }
-.model-settings-body p:empty { display:none; }
-.model-catalog, .model-key-clear { display:flex; align-items:center; flex-wrap:wrap; gap:.5rem; }
-.model-key-clear input { width:1rem; height:1rem; min-height:0; }
-@media(max-width:32rem) {
-  .model-settings-body { padding-inline:.9rem; }
-  .model-fields { grid-template-columns:minmax(0,1fr); }
-}
 
 .mail-feedback { color:var(--color-muted); margin:0 0 .8rem; }
 .mail-feedback:empty,.mail-form-status:empty { display:none; }
@@ -1114,12 +1054,11 @@ dialog::backdrop { background: var(--color-backdrop); overflow: hidden; overscro
 .mail-connect-title h2,.mail-section-head h2 { font-size:1.12rem; }
 .mail-connect-title p,.mail-note,.mail-envelope,.mail-meta,.mail-section-head > span,.mail-row small { color:var(--color-muted); }
 .mail-mark { display:grid; place-items:center; width:2.8rem; height:2.8rem; border-radius:.85rem; background:var(--color-accent-soft); color:var(--color-accent); font-size:1.4rem; }
-.mail-connect .modal-form > .field,.mail-connect .modal-copy,.mail-connect .mail-scope,.mail-connect .mail-auto { margin-inline:0; }
+.mail-connect .modal-form > .field,.mail-connect .modal-copy,.mail-connect .mail-scope { margin-inline:0; }
 .mail-connect-actions { margin-top:1.25rem; }
-.mail-scope,.mail-auto { margin:0 1.35rem .95rem; }
+.mail-scope { margin:0 1.35rem .95rem; }
 .mail-scope summary,.mail-original summary { width:fit-content; cursor:pointer; font-weight:650; }
 .mail-scope .field { margin-top:.6rem; }
-.mail-auto { display:flex; align-items:center; gap:.45rem; }
 .mail-grid { display:grid; grid-template-columns:minmax(18rem, .85fr) minmax(0,1.6fr); gap:1rem; align-items:start; }
 .mail-list,.mail-detail { min-width:0; padding:1.2rem; }
 .mail-section-head,.mail-row > span,.mail-meta,.mail-pager { display:flex; align-items:center; justify-content:space-between; gap:.65rem; }

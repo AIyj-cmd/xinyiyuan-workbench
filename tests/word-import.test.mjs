@@ -6,9 +6,6 @@ import { test } from 'node:test';
 import { createWorkbenchServer } from '../server.mjs';
 import { openStore } from '../lib/store.mjs';
 import { importWord } from '../lib/word-import.mjs';
-import { buildAgentPacket } from '../lib/agent.mjs';
-import { readPacket as readToutiaoPacket } from '../skills/xyy-publish-toutiao/scripts/save-draft.mjs';
-import { readPacket as readBaijiahaoPacket } from '../skills/xyy-publish-baijiahao/scripts/save-draft.mjs';
 
 const wordNamespace = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const paragraph = text => '<w:p><w:r><w:t>' + text + '</w:t></w:r></w:p>';
@@ -179,7 +176,7 @@ test('旧入库记录只补缺图，保留手工修改和原 ID，重试不会�
   assert.equal((await importWord(store, '原稿.docx', bytes)).draft.body, plain);
 });
 
-test('百家号和头条号 Word 任务快照和交接包只显示一次标题，保留原图和其他渠道原文', async t => {
+test('百家号和头条号 Word 任务快照只显示一次标题，保留原图和其他渠道原文', async t => {
   const { api, upload } = await apiForTest(t);
   const title = '2026年开学季发货怎么安排';
   const filename = '40-' + title;
@@ -190,12 +187,11 @@ test('百家号和头条号 Word 任务快照和交接包只显示一次标题�
     body: JSON.stringify({ draftId: draft.id, platformIds: ['baijiahao', 'toutiao', 'sohu'] }) })).json();
   const { jobs } = await create();
   for (const job of jobs) {
-    const packet = await (await fetch(api + 'jobs/' + job.id + '/packet')).json();
+    const {snapshot} = await (await fetch(api + 'jobs/' + job.id)).json();
     const normalized = ['baijiahao','toutiao'].includes(job.platformId);
     assert.equal(job.title, normalized ? title : filename);
-    assert.equal(packet.article.title, job.title);
-    assert.equal(packet.article.body, normalized ? body : title + '\n\n' + body);
-    assert.deepEqual((await (await fetch(api + 'jobs/' + job.id)).json()).snapshot, packet.article);
+    assert.equal(snapshot.title, job.title);
+    assert.equal(snapshot.body, normalized ? body : title + '\n\n' + body);
   }
   assert.equal((await create()).createdCount, 0);
   assert.deepEqual(await (await fetch(api + 'drafts/' + draft.id)).json(), draft);
@@ -223,18 +219,17 @@ test('旧 Word 与文件名回退的依据、数字标题和同段图片在百�
   ];
   for (const [draft, title, body] of scenarios) {
     const { jobs: [job] } = store.createJobs({ draftId: draft.id, platformIds: ['baijiahao'] });
-    const packet = buildAgentPacket(store.jobForPacket(job.id));
-    assert.equal(packet.article.title, title);
-    assert.equal(packet.article.body, body);
-    if (draft.id === plain.id) assert.deepEqual(readBaijiahaoPacket(packet, job.id), { title, body });
+    const {snapshot} = store.job(job.id);
+    assert.equal(snapshot.title, title);
+    assert.equal(snapshot.body, body);
   }
   const missingBody = imported('09-仅有标题', '仅有标题', '09-仅有标题');
   assert.throws(() => store.createJobs({ draftId: missingBody.id, platformIds: ['toutiao', 'baijiahao'] }), /没有正文/);
   assert.ok(store.workspace().jobs.every(job => job.draftId !== missingBody.id));
   const other = Array.from({length: 14}, (_, i) => store.createDraft({title: '测试稿件' + i, body: '正文'}).id);
-  const { batch } = store.createBaijiahaoBatch({draftIds: [first.id, ...other]});
+  const { batch } = store.createBatch('baijiahao', {draftIds: [first.id, ...other]});
   assert.equal(batch.slots[0].title, '开学季');
-  assert.equal(buildAgentPacket(store.jobForPacket(batch.slots[0].taskId)).article.title, batch.slots[0].title);
+  assert.equal(store.job(batch.slots[0].taskId).snapshot.title, batch.slots[0].title);
 });
 
 test('Word 的段落样式、字符样式、直接取消加粗和中文标点保留到预览及任务', async t => {
@@ -259,11 +254,12 @@ test('Word 的段落样式、字符样式、直接取消加粗和中文标点保
   const result = await fetch(api+'jobs',{method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({draftId:draft.id,platformIds:['baijiahao']})});
   const [job] = (await result.json()).jobs;
-  const packet = await (await fetch(api+'jobs/'+job.id+'/packet')).json();
-  const parsed = readBaijiahaoPacket(packet,job.id);
-  assert.equal(parsed.title,'标题检查');
-  assert.deepEqual(parsed.blocks,['逐件核对普通文字','顺序“先检”：后发','字面**号',{image:imageKey}]);
-  assert.deepEqual(parsed.bold, {0:[[0,4]],1:[[2,7]]});
+  const {snapshot} = await (await fetch(api+'jobs/'+job.id)).json();
+  assert.equal(snapshot.title, '标题检查');
+  const rendered = new MarkdownIt({html:false}).render(snapshot.body);
+  assert.match(rendered, /<strong>逐件核对<\/strong>普通文字/);
+  assert.match(rendered, /顺序<strong>“先检”：<\/strong>后发/);
+  assert.ok(snapshot.body.includes(imageUrl));
 });
 
 test('旧图文稿补回加粗时保留人工字段、图文位置和任务快照，二次导入保留人工去粗', async t => {
@@ -282,13 +278,13 @@ test('旧图文稿补回加粗时保留人工字段、图文位置和任务快�
   assert.equal(back.formattingRestored,true);assert.equal(back.restored,false);
   assert.deepEqual({...back.draft,body},{...prior});
   assert.match(back.draft.body,/\*\*小标题\*\*$/);
-  assert.ok(!store.jobForPacket(old.id).snapshot.body.includes('**'));
+  assert.ok(!store.job(old.id).snapshot.body.includes('**'));
   store.updateDraft(draft.id,prior);
   assert.equal((await importWord(store,'40-原题.docx',file)).draft.body,body);
 });
 
 
-test('原生 Word 表格在库中可渲染，转交两个编辑器后保留列值、加粗与顶部配图', async t => {
+test('原生 Word 表格在库中可渲染，两个渠道的任务快照均保留列值、加粗与顶部配图', async t => {
   const store=openStore(':memory:'); t.after(()=>store.close());
   const row = cells=>'<w:tr>'+cells.map(cell=>'<w:tc>'+cell+'</w:tc>').join('')+'</w:tr>';
   const xml='<w:tbl>'+row([paragraph('款号'),paragraph('件数')])+
@@ -307,17 +303,12 @@ test('原生 Word 表格在库中可渲染，转交两个编辑器后保留列�
   const {default:MarkdownIt}=await import('markdown-it');
   const html=new MarkdownIt({html:false}).render(draft.body);
   assert.match(html,/<table>/);assert.match(html,/<td>A\|01<\/td>/);assert.match(html,/<td><strong>三件<\/strong><\/td>/);
-  const read={baijiahao:readBaijiahaoPacket,toutiao:readToutiaoPacket};
-  for(const job of store.createJobs({draftId:draft.id,platformIds:Object.keys(read)}).jobs){
-    const packet=buildAgentPacket(store.jobForPacket(job.id));
-    const ready=read[job.platformId](packet,job.id);
-    assert.deepEqual(ready.blocks,[{image:imageKey},'1. 先打包','2. 再交接','款号：A|01；件数：三件','款号：先检查 再入库；件数：']);
-    assert.deepEqual(ready.bold,{2:[[0,2],[8,10],[11,13]],3:[[0,2],[11,13]]});
-    const sections=read[job.platformId]({...packet,article:{...packet.article,body:'## 服务范围\n\n2. 先分拣\n3. 再入库'}},job.id);
-    assert.equal(sections.body,'服务范围\n\n2. 先分拣\n\n3. 再入库');
-    assert.deepEqual(sections.bold,{0:[[0,4]]});
-    const bad={...packet,article:{...packet.article,body:'| 项 | 值 |\n| --- | --- |\n| 外链 | ![图](https://example.test/a.png) |'}};
-    assert.throws(()=>read[job.platformId](bad,job.id),/外链/);
+  const {jobs} = store.createJobs({draftId:draft.id, platformIds:['baijiahao','toutiao']});
+  for (const job of jobs) {
+    const {snapshot} = store.job(job.id);
+    assert.equal(snapshot.body, draft.body);
+    assert.ok(snapshot.body.includes(imageUrl));
+    assert.match(snapshot.body, /1\. 先打包/);
   }
 });
 
@@ -364,6 +355,6 @@ test('同一 Word 删除后重导，再恢复原稿，两份都沿用本稿的�
   assert.notEqual(original.id,newer.id);
   for (const [draft,title] of [[original,'样题'],[newer,'再导入']]) {
     const {jobs}=store.createJobs({draftId:draft.id,platformIds:['toutiao','baijiahao']});
-    assert.deepEqual(jobs.map(job=>buildAgentPacket(store.jobForPacket(job.id)).article.title),[title,title]);
+    assert.deepEqual(jobs.map(job=>store.job(job.id).snapshot.title),[title,title]);
   }
 });

@@ -1,11 +1,10 @@
 import sys
-import smtplib
 from email.message import EmailMessage
 from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib/mail"))
-from worker import collect, inbox, parse_letter, send_outbound
+from worker import collect, inbox, parse_letter
 
 
 def source(uid, subject="官网留言：仓储报价"):
@@ -54,22 +53,6 @@ class FakeInbox:
 
 
 if __name__ == "__main__":
-    outbound = {"op": "send-customer", "address": "office@example.test", "secret": "fixture",
-                "to": "buyer@example.test", "subject": "仓配资料", "body": "资料说明",
-                "messageId": "<test-01@example.test>"}
-    with patch("worker.smtplib.SMTP_SSL") as smtp:
-        client = smtp.return_value
-        assert send_outbound(outbound) == {"state": "sent"}
-        args, kwargs = client.send_message.call_args
-        assert args[0]["Message-ID"] == outbound["messageId"]
-        assert kwargs["to_addrs"] == [outbound["to"]]
-        for code, outcome in [(550, "refused"), (451, "retry")]:
-            client.send_message.side_effect = smtplib.SMTPRecipientsRefused({outbound["to"]: (code, b"fixture")})
-            assert send_outbound(outbound) == {"state": outcome}
-        client.send_message.side_effect = smtplib.SMTPServerDisconnected("fixture")
-        assert send_outbound(outbound) == {"state": "unknown"}
-        client.login.side_effect = smtplib.SMTPServerDisconnected("fixture")
-        assert send_outbound(outbound) == {"state": "retry"}
     header, raw = source(123)
     letter = parse_letter(raw, header, "官网")
     assert letter["uid"] == 123 and letter["category"] == "inquiry" and letter["summary"] == "鞋服需要分仓报价。"

@@ -13,7 +13,7 @@ async function fixture(t){
   const logs=[];
   let rows=[];
   const reports=createWeeklyReports({root,now,samples:()=>rows,sampleWeeks:()=>[key]});
-  const archive=createWeeklyArchive({root,now,reports,sampleWeeks:()=>[key],logs:{append:event=>logs.push(event)}});
+  const archive=createWeeklyArchive({root,now,reports,logs:{append:event=>logs.push(event)}});
   t.after(async()=>{await archive.close();await rm(root,{recursive:true,force:true});});
   const row={day:'2026-11-19',platform:'wenxin',naturalSamples:1,mentions:0,totalSamples:1,
     questions:[{kind:'natural',question:'</script><b>如何选仓？</b>',samples:1,mentions:0}]};
@@ -37,7 +37,7 @@ test('周报可生成、打开和更新；重复归档与并发保存只写一�
   assert.equal(f.logs.length,1);
   f.set([f.row,{...f.row,mentions:1,platform:'doubao'}]);
   assert.equal((await a.summary(key)).archive.stale,true);
-  await a.tick();
+  await a.generate(key);
   assert.equal((await a.summary(key)).archive.stale,false);
   assert.equal((await a.summary(key)).mentionRate,50);
   f.set([]);
@@ -68,11 +68,11 @@ test('历史归档统计损坏时仍可列出其他周，直接读取提示修�
   }
 });
 
-test('归档只处理已结束的周；手动可查看本周，保全同名外部文件',async t=>{
+test('手动归档仅处理选中周，保全同名外部文件',async t=>{
   const f=await fixture(t);
   const current={...f.row,day:'2026-11-24'};
   f.set([f.row,current]);
-  await f.archive.tick();
+  await f.archive.generate(key);
   const list=await readdir(join(f.root,'11月','工作台周报'));
   assert.deepEqual(list,['新亦源-GEO周报-'+key+'.html']);
   await f.archive.generate('2026-11-23');
@@ -95,7 +95,7 @@ test('历史原报移走后，用归档保留的原始统计并入新采集，�
   assert.equal((await f.archive.summary(key)).totalSamples,101);
   await rename(original,original+'.移出');
   f.set([f.row,{...f.row,platform:'qianwen',day:'2026-11-21'}]);
-  await f.archive.tick();
+  await f.archive.generate(key);
   const after=await f.archive.summary(key);
   assert.equal(after.totalSamples,102);
   assert.equal(after.reportUrl,null);
@@ -119,7 +119,7 @@ test('补入看板专用的同现顺序可见于数据接口，已归档的周�
   const changed=await f.archive.summary(key);
   assert.equal(changed.mentionOrder.platforms[0].both,13);
   assert.equal(changed.archive.stale,false);
-  await f.archive.tick();
+  await f.archive.generate(key);
   assert.deepEqual(await readFile(await f.archive.file(key)),before);
   assert.equal((await f.archive.summary(key)).archive.generatedAt,saved.generatedAt);
 });

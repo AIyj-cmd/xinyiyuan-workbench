@@ -4,11 +4,8 @@ import { icon } from './icons.mjs';
 import { boardChartData, drawBoardCharts } from './board-charts.mjs';
 import { mountActivityScroll } from './board-activity.mjs';
 import { mountPlatformBatch } from './baijiahao-batch.mjs';
-import { runBadge } from './queue-execution.mjs';
-import { openBilibiliOperator } from './bilibili-operator.mjs';
-import { showModelSettings } from './model-settings.mjs';
+import { runBadge } from './batch-receipts.mjs';
 import { renderMarkdown } from './markdown.mjs';
-import { openSkillReader } from './skill-reader.mjs';
 import { showBrandFacts } from './brand-facts.mjs';
 import { showDraftTrash } from './draft-trash.mjs';
 import { createWordImporter } from './word-import.mjs';
@@ -40,7 +37,7 @@ const routeNames = {
   insights: '监测看板',
   drafts: '稿件库',
   queue: '发布队列',
-  platforms: '平台与 Skill',
+  platforms: '平台管理',
   workload: '我的工作量统计',
   mail: '官网邮件',
   logs: '日志中心',
@@ -85,7 +82,7 @@ let authorizationSince = 0;
 let browserCheckNotice = '';
 let browserPollTimer;
 let readingBrowserChecks = false;
-let readingSkills = false;
+let readingPlatforms = false;
 let queuedBrowserRefresh = false;
 let browserReadFailures = 0;
 const editorBuffers = new Map();
@@ -147,7 +144,6 @@ function route() {
     page: Object.hasOwn(routeNames, page) ? page : 'overview',
     id: id || '',
     nextQueue: params.get('next') === 'queue',
-    apiSettings: params.get('settings')==='api',
     insightWeek: page === 'insights' ? params.get('week') : null,
     monitorQuestions: page === 'monitor' && params.get('view') === 'questions',
     monitorReports: page === 'monitor' && params.get('view') === 'reports',
@@ -160,8 +156,6 @@ function route() {
     addPlatform: params.has('add'),
     checked: params.get('checked'),
     batch: params.get('batch'),
-    skill: params.get('skill'),
-    file: params.get('file'),
   };
 }
 
@@ -306,74 +300,12 @@ function updateQueueChip() {
 }
 
 function showBatchProgress(id, state) {
-  const summary = workspace.execution;
+  const summary = workspace.publicationHistory;
   if (!summary) return;
   const batch = summary.batches.find(b => b.id === id);
   if (batch) { batch.state = state.state; batch.confirmed = state.confirmed; }
   summary.receipts = [...summary.receipts.filter(r => r.batch !== id), ...state.receipts];
   updateQueueChip();
-}
-
-function skillStatus(platform, interactive = true) {
-  const id = escape(platform.id);
-  const label = platform.skillAvailable ? 'Skill 已接入' : 'Skill 待接入';
-  if (!interactive) return `<span data-platform-skill="${id}" data-label-only>${label}</span>`;
-  if (!platform.skillAvailable) return `<span class="status status-pending" data-platform-skill="${id}">${label}</span>`;
-  return `<button type="button" class="status status-published skill-entry" data-platform-skill="${id}" data-action="read-skill" data-id="${id}" aria-haspopup="dialog" aria-controls="modal" aria-label="${label}，查看${escape(platform.name)} Skill 内容">${label}</button>`;
-}
-
-function skillDirectorySummary(platforms) {
-  const ready = platforms.filter(p => p.skillAvailable).length;
-  return `${platforms.length} 个平台 · ${ready} 个已接入 · ${platforms.length - ready} 个待接入`;
-}
-
-function showSkillDirectory(platforms, focusId) {
-  const entries = platforms.map(p => `<li><button type="button" data-action="read-skill" data-id="${escape(p.id)}" ${p.skillAvailable ? '' : 'disabled'}>
-    ${platformMark(p)}<span class="skill-directory-label"><strong>${escape(p.name)}</strong>${skillStatus(p, false)}</span>
-    ${icon('chevron')}</button></li>`).join('');
-  const dialog = showDialog('平台 Skill 目录', `<span data-directory-summary role="status">${skillDirectorySummary(platforms)}</span>`,
-    `<ul class="skill-directory" aria-label="平台列表">${entries}</ul>`, 'skill-dialog');
-  const previous = focusId && dialog.querySelector(`.skill-directory button[data-id="${CSS.escape(focusId)}"]:enabled`);
-  (previous || dialog.querySelector('[data-action="close"]')).focus();
-}
-
-function updateSkillChip() {
-  const chip = document.querySelector('#skill-chip');
-  const ready = workspace.platforms.filter(platform => platform.skillAvailable).length;
-  const label = `Skill 目录 ${ready}/${workspace.platforms.length} 已接入`;
-  const count = chip.querySelector('[role="status"]');
-  if (count.textContent !== label) {
-    count.textContent = label;
-    chip.setAttribute('aria-label', label + '，查看全部平台');
-  }
-  chip.title = '查看全部平台的 Skill 目录';
-  chip.hidden = false;
-}
-
-function updatePlatformSkills(platforms) {
-  for (const { id, skillAvailable } of platforms) {
-    const platform = byPlatform(id);
-    if (!platform || platform.skillAvailable === skillAvailable) continue;
-    platform.skillAvailable = skillAvailable;
-    for (const badge of document.querySelectorAll(`[data-platform-skill="${CSS.escape(id)}"]`)) {
-      const entry = badge.closest('.skill-directory button');
-      if (entry) {
-        if (!skillAvailable && entry === document.activeElement) modal.querySelector('[data-action="close"]').focus();
-        entry.disabled = !skillAvailable;
-      }
-      badge.outerHTML = skillStatus(platform, !badge.hasAttribute('data-label-only'));
-    }
-    if (supportsBatch(id)) {
-      const command = modal.querySelector('[data-action="copy-draft-command"]');
-      if (command && byJob(command.dataset.id)?.platformId === id) command.hidden = !skillAvailable;
-    }
-  }
-  const summary = modal.querySelector('[data-directory-summary]');
-  if (summary) {
-    const text = skillDirectorySummary(platforms);
-    if (summary.textContent !== text) summary.textContent = text;
-  }
-  updateSkillChip();
 }
 
 async function syncPlatformCatalog() {
@@ -383,11 +315,10 @@ async function syncPlatformCatalog() {
   const ids = entries => (entries || []).map(p => p.id).join(',');
   const changed = ids(catalog.platforms) !== ids(workspace.platforms) || ids(catalog.removedPlatforms) !== ids(workspace.removedPlatforms)
     || JSON.stringify(catalog.bindings) !== JSON.stringify(workspace.bindings);
-  if (!changed) { updatePlatformSkills(catalog.platforms); return; }
+  if (!changed) return;
   Object.assign(workspace, catalog);
   const currentPage = route();
   if (currentPage.page === 'drafts' && currentPage.id) {
-    updateSkillChip();
     document.querySelector('#binding-chip').textContent = '账号 ' + verifiedBindingCount() + '/' + workspace.platforms.length + ' 已绑定';
   } else render();
   const picker = modal.open && modal.querySelector('#queue-form .choice-grid');
@@ -397,18 +328,17 @@ async function syncPlatformCatalog() {
     picker.innerHTML = platformChoices(selected);
     modal.querySelector('#select-all').checked = workspace.platforms.every(p => selected.has(p.id));
   }
-  if (modal.open && modal.querySelector('.skill-directory')) showSkillDirectory(workspace.platforms, document.activeElement?.dataset.id);
 }
 
-async function refreshVisibleSkills() {
-  if (!workspace || document.visibilityState !== 'visible' || readingSkills) return;
-  readingSkills = true;
+async function refreshVisiblePlatforms() {
+  if (!workspace || document.visibilityState !== 'visible' || readingPlatforms) return;
+  readingPlatforms = true;
   try {
     await syncPlatformCatalog();
   } catch (error) {
-    console.warn('暂时无法刷新 Skill 接入状态，将在下次同步时重试。', error);
+    console.warn('暂时无法刷新平台列表，将在下次同步时重试。', error);
   } finally {
-    readingSkills = false;
+    readingPlatforms = false;
   }
 }
 
@@ -755,8 +685,7 @@ function overview(chartData) {
         const jobs = jobsByChannel.get(platform.id) ?? [];
         const unpublished = countArticles(jobs.filter(job=>needsExecution(stateOf(job))));
         const { today, week } = chartData.channels.get(platform.id);
-        return `<button type="button" class="panel channel-card mark-${escape(platform.id)}" data-action="platform" data-id="${escape(platform.id)}" aria-describedby="board-skill-${escape(platform.id)}" aria-label="${escape(platform.name)}，今日 ${jobs.length} 条任务，今日发布 ${today} 篇，近 7 天发布 ${week} 篇，今日待处理 ${unpublished} 篇">
-          <span class="sr-only" id="board-skill-${escape(platform.id)}">${skillStatus(platform, false)}</span>
+        return `<button type="button" class="panel channel-card mark-${escape(platform.id)}" data-action="platform" data-id="${escape(platform.id)}" aria-label="${escape(platform.name)}，今日 ${jobs.length} 条任务，今日发布 ${today} 篇，近 7 天发布 ${week} 篇，今日待处理 ${unpublished} 篇">
           <span class="channel-card-head">${platformMark(platform)}<strong>${escape(platform.shortName)}</strong></span>
           <strong class="channel-total">${today}<small>今日已发布</small></strong>
           <span class="channel-pills"><span class="tone-published">近 7 天 <b>+${week}</b></span></span>
@@ -928,46 +857,27 @@ function batchRows(batches) {
     const platform = byPlatform(b.platform);
     const link = batchHref(b.platform, b.id);
     const when = b.state === 'completed' ? '创建于 ' + shortDate(b.createdAt) :
-      b.firstAt ? b.firstAt.replace('T', ' ') + ' 起' : '委托后开始';
+      b.firstAt ? b.firstAt.replace('T', ' ') + ' 起' : '首篇时间待定';
     return `<article class="saved-batch"><div class="batch-identity">${platformMark(platform)}<div>
       <strong>${escape(platform.name)} · ${b.size} 篇</strong><small>首篇《${escape(b.firstTitle)}》</small></div></div>
       <div class="batch-when">${escape(when)}</div>
-      <div>${runBadge(b.state)} <small>${b.confirmed} / ${b.size} 篇已发布</small>${b.state==='attention' && b.message ? `<small>${escape(b.message)}</small>` : ''}</div>
-      <div class="batch-actions">${actionLink('查看排期', link, { variant: 'subtle' })}
-      ${!platform.archived && ['saved','attention'].includes(b.state) ? button(b.state === 'attention' ? '让 Agent 重试' : '交给 Agent 发布', 'delegate-batch',
-        { id: b.id, variant:'primary', extra:'data-channel="' + escape(b.platform) + '"' }) : ''}</div></article>`;
+      <div>${runBadge(b.state)} <small>${b.confirmed} / ${b.size} 篇已发布</small></div>
+      <div class="batch-actions">${actionLink('查看排期', link, { variant: 'subtle' })}</div></article>`;
   }).join('');
 }
 
-async function observeQueue(root) {
+async function refreshBatchHistory(root) {
   if (!root?.isConnected) return;
   try {
-    const next = await api('queue/execution');
+    const next = await api('queue/history');
     if (!root.isConnected) return;
-    if (JSON.stringify(workspace.execution) !== JSON.stringify(next)) {
-      workspace.execution = next;
+    if (JSON.stringify(workspace.publicationHistory) !== JSON.stringify(next)) {
+      workspace.publicationHistory = next;
       refreshQueueList();
     }
-    const active = next.batches.some(b => ['running','waiting','retrying'].includes(b.state));
-    setTimeout(() => observeQueue(root), active ? 3500 : 15000);
-  } catch {
-    if (root.isConnected) setTimeout(() => observeQueue(root), 5000);
+  } catch (error) {
+    if (root.isConnected) notify('排期记录读取失败。' + error.message);
   }
-}
-
-async function delegateSavedBatch(control) {
-  if (control.disabled) return;
-  control.disabled = true;
-  const { channel, id } = control.dataset;
-  const path = channel + '/batches/' + encodeURIComponent(id);
-  try {
-    const binding=platformBinding(channel);
-    await api(path + '/execution', {method:'POST',data:{action:'start',account:binding?.accountId || binding?.accountName || ''}});
-    if (control.isConnected) go(batchHref(channel, id).slice(1));
-  } catch (e) {
-    if (control.isConnected) showDialog('委托未启动', '', `<p class="modal-info">${escape(e.message)}</p>
-      <div class="form-footer">${actionLink('查看排期', batchHref(channel, id))}${button('关闭','close')}</div>`);
-  } finally { control.disabled = false; }
 }
 
 function queueView(filters) {
@@ -976,7 +886,7 @@ function queueView(filters) {
   const batchContent = '<span data-batch-count></span>';
   const batches = historyView
     ? `<details class="queue-archive-batches" id="queue-batches" ${filters.batchPage > 1 ? 'open' : ''} hidden><summary>已完成排期 ${batchContent}</summary><div data-batch-rows></div></details>`
-    : `<section class="panel saved-batches" id="queue-batches" hidden><h2>进行中的排期 ${batchContent}</h2><div data-batch-rows></div></section>`;
+    : `<section class="panel saved-batches" id="queue-batches" hidden><h2>已保存的排期 ${batchContent}</h2><div data-batch-rows></div></section>`;
   return `${viewHead('发布队列', '', workspace.platforms.filter(p => p.batchSize).map(p =>
     actionLink(p.name + ' ' + p.batchSize + ' 篇排期', '#queue/' + p.id)).join('') +
     button('手动发布任务', 'new-manual', { glyph:'plus', extra:'aria-haspopup="dialog"' }) + button('创建任务', 'queue-draft', { glyph: 'plus', variant: 'primary' }))}
@@ -1016,7 +926,7 @@ function renderBatches(filters, batchIds) {
   const root = document.querySelector('#queue-batches');
   const archived = filters.mode === 'history';
   const matching = archived && (filters.q.trim() || filters.status !== 'all' || filters.day) ? new Set(batchIds) : null;
-  const batches = (workspace.execution?.batches || []).filter(b => (b.state === 'completed') === archived &&
+  const batches = (workspace.publicationHistory?.batches || []).filter(b => (b.state === 'completed') === archived &&
     (!archived || ((!filters.platform || b.platform === filters.platform) && (!matching || matching.has(b.id)))));
   const list = paginate(batches, filters.batchPage, workspace.pageSettings?.queue.batchesPerPage??5);
   root.hidden = !list.matched;
@@ -1152,8 +1062,8 @@ function platformsView() {
   const preferred=workspace.pageSettings?.platforms.preferred;
   const cards=workspace.platforms.slice().sort((a,b)=>Number(b.id===preferred)-Number(a.id===preferred));
   const running = browserBatch?.state === 'running';
-  return `${viewHead('平台与 Skill', '核验各渠道后台登录状态，确认发稿账号。',
-    actionLink('通用 API 设置', '#platforms?settings=api') + button('Chrome 核验方式', 'binding-help', { glyph: 'globe' }) + button('新增平台', 'add-platform', { glyph: 'plus', variant: 'primary', extra: 'aria-haspopup="dialog"' }))}
+  return `${viewHead('平台管理', '核验各渠道后台登录状态，确认发稿账号。',
+    button('Chrome 核验方式', 'binding-help', { glyph: 'globe' }) + button('新增平台', 'add-platform', { glyph: 'plus', variant: 'primary', extra: 'aria-haspopup="dialog"' }))}
     <section class="panel binding-overview" aria-labelledby="browser-check-title" ${workspace.platforms.some(p => !p.custom) ? '' : 'hidden'}>
       <div class="browser-health-info"><h2 id="browser-check-title">平台账号体检</h2>
         <p id="browser-check-feedback" role="status">${escape(browserCheckNotice || browserCheckState || '使用你已经登录的 Chrome 检查创作后台。')}</p>
@@ -1172,7 +1082,7 @@ function platformsView() {
         <div class="actions platform-card-actions">${p.custom ? button('创建任务', 'queue-platform', { id: p.id }) : button(accountActionLabel(p.id), 'bind-platform', { id: p.id })}
           ${button('渠道详情', 'platform', { id: p.id, variant: 'subtle' })}${p.url ? actionLink('创作后台', p.url, { external: true, glyph: 'external', variant: 'subtle' }) :
           actionLink('访问官网', p.publicUrl, { external: true, glyph: 'external', variant: 'subtle' })}</div>
-        <div class="platform-skill platform-card-footer">${skillStatus(p)}
+        <div class="platform-card-footer">
           ${button('移除平台', 'remove-platform', { id: p.id, variant: 'platform-remove', extra: `aria-label="移除${escape(p.name)}" aria-haspopup="dialog"` })}</div>
       </article>`;
       }).join('') || '<p class="panel platform-empty">还没有启用的平台。点「新增平台」添加或恢复渠道。</p>'}
@@ -1228,7 +1138,6 @@ function render() {
   const bindingChip = document.querySelector('#binding-chip');
   const queueChip = document.querySelector('#queue-chip');
   bindingChip.textContent = '账号 ' + verifiedBindingCount() + '/' + workspace.platforms.length + ' 已绑定';
-  updateSkillChip();
   bindingChip.hidden = false;
   updateQueueChip();
   queueChip.hidden = false;
@@ -1242,8 +1151,8 @@ function render() {
   } else if (current.page === 'queue' && byPlatform(current.id)?.batchSize && (current.batch || !byPlatform(current.id).archived)) {
     const platform = byPlatform(current.id);
     const title = current.batch ? platform.name + '排期详情' : `${platform.name} ${platform.batchSize} 篇排期`;
-    const description = current.batch ? '在这里委托发布，并逐篇查看平台返回的状态和时间。' :
-      `首篇直接提交，后续 ${platform.batchSize - 1} 篇从${platform.name}允许的时段起连续设定时，默认间隔 20 分钟。`;
+    const description = current.batch ? '查看每篇稿件的计划时间和已登记的发布回执。' :
+      `选择 ${platform.batchSize} 篇稿件并保存排期，之后可在发布队列登记实际结果。`;
     const back = queueFilters(new URLSearchParams(current.queueBack || ''));
     main.innerHTML = viewHead(title, description, actionLink(back.mode === 'history' ? '返回历史记录' : '返回发布队列', queueHref(back))) +
       '<section id="batch-view" aria-label="' + escape(platform.name) + '排期"><p role="status">正在读取排期…</p></section>';
@@ -1251,7 +1160,7 @@ function render() {
   } else if (current.page === 'queue') {
     main.innerHTML = queueView(current.queue);
     refreshQueueList();
-    void observeQueue(main.querySelector('#queue-batches'));
+    void refreshBatchHistory(main.querySelector('#queue-batches'));
     if (current.queueJob) {
       history.replaceState(history.state, '', queueHref(current.queue));
       void jobDialog(current.queueJob,'view-job');
@@ -1286,13 +1195,7 @@ function render() {
   }
   previousRoute = nextRoute;
   const requestedPlatform = current.bind || current.checked;
-  if (current.page === 'platforms' && current.apiSettings) {
-    history.replaceState(history.state, '', '#platforms');
-    void showModelSettings({api, escape, showDialog, modalButtons, notify});
-  } else if (current.page === 'platforms' && current.skill) {
-    history.replaceState(history.state, '', '#platforms');
-    void showSkills({ id: current.skill === 'all' ? undefined : current.skill, file: current.file || undefined });
-  } else if (current.page === 'platforms' && (current.addPlatform || current.restore)) {
+  if (current.page === 'platforms' && (current.addPlatform || current.restore)) {
     history.replaceState(history.state, '', '#platforms');
     addPlatformDialog(current.restore);
   } else if (current.page === 'platforms' && requestedPlatform && byPlatform(requestedPlatform) && !byPlatform(requestedPlatform).archived) {
@@ -1313,26 +1216,6 @@ function showDialog(title, subtitle, content, className = '') {
   return modalContent;
 }
 
-async function showSkills({ id, file, focusId } = {}) {
-  const loading = showDialog('平台 Skill 目录', '', '<div class="modal-info" data-skill-loading><p role="status">正在读取平台列表…</p><button type="button" class="btn secondary" hidden>重新读取</button></div>', 'skill-dialog')
-    .querySelector('[data-skill-loading]');
-  let platforms;
-  try {
-    platforms = await api('platforms', { signal: AbortSignal.timeout(5000) });
-  } catch {
-    if (!loading.isConnected || !modal.open) return;
-    loading.querySelector('p').textContent = '暂时无法读取平台列表。';
-    const retry = loading.querySelector('button');
-    retry.hidden = false;
-    retry.onclick = () => void showSkills({ id, file, focusId });
-    return;
-  }
-  if (!loading.isConnected || !modal.open) return;
-  updatePlatformSkills(platforms);
-  if (id) openSkillReader({ platforms, id, file, showDialog, api, escape });
-  else showSkillDirectory(platforms, focusId);
-}
-
 function dailyChartTable() {
   const { days } = overviewChartData;
   const platforms = recordPlatforms();
@@ -1343,7 +1226,7 @@ function dailyChartTable() {
 }
 
 function chartDataDialog() {
-  showDialog('近 7 天发稿明细', '自动发布按 Agent 完成提交的日期统计，含平台定时发布。手动发布按填写的实际发布日期统计，均为北京时间。',
+  showDialog('近 7 天发稿明细', '历史回执按提交日期统计，手动登记按填写的实际发布日期统计，均为北京时间。',
     `<div class="table-scroll" role="region" tabindex="0" aria-label="按日和渠道统计的发布数量" autofocus>
       <table id="board-chart-data">${dailyChartTable()}</table>
     </div>`, 'modal-wide');
@@ -1530,8 +1413,8 @@ function platformDialog(id) {
     `<div class="modal-info">
       <dl><div><dt>平台账号</dt><dd>${bindingStatus(binding)}${binding ? ' ' + escape(binding.accountName) : ''}</dd></div>
       <div><dt>后台登录</dt><dd data-browser-status="${escape(p.id)}">${browserStatus(p)}</dd></div>
-      <div><dt>发稿流程</dt><dd>${skillStatus(p)}</dd></div><div><dt>渠道入口</dt><dd>${p.url ? '创作后台' : '官网后台待配置'}</dd></div></dl>
-      ${p.custom ? `<p class="custom-skill-path">Skill 目录 <code>skills/${escape(p.skill)}/</code></p>` : button(accountActionLabel(id), 'bind-platform', { id })}
+      <div><dt>渠道入口</dt><dd>${p.url ? '创作后台' : '官网后台待配置'}</dd></div></dl>
+      ${p.custom ? '' : button(accountActionLabel(id), 'bind-platform', { id })}
       ${p.batchSize ? actionLink(p.batchSize + ' 篇排期', '#queue/' + p.id) : ''}
     </div><div class="form-footer">
       ${platformUrl ? actionLink(p.url ? '打开创作后台' : '访问官网', platformUrl, { external: true, glyph: 'external' }) : ''}
@@ -1634,12 +1517,9 @@ function jobTools(job) {
   const showDraft = !p.archived && supportsBatch(p.id) && stateOf(job) === 'prepared';
   const platformUrl = showDraft ? draftListUrls[p.id] : p.url;
   return `<div class="modal-actions">
-      ${p.id === 'bilibili' && p.skillAvailable && !p.archived && needsExecution(stateOf(job)) ? button('委托 B 站专栏子 Agent', 'bilibili-agent', { id, variant:'primary', extra:'aria-haspopup="dialog"' }) : ''}
       ${button('复制正文', 'copy-body', { id, variant: 'subtle' })}
       ${platformUrl ? actionLink(showDraft ? '查看' + p.name + '草稿' : '打开创作后台', platformUrl, { glyph: 'external', external: true, variant: 'subtle' }) : ''}
-      <details><summary>更多工具</summary>${actionLink('导出任务 JSON', '/api/jobs/' + encodeURIComponent(id) + '/packet?download=1', { glyph: 'download', variant: 'subtle' })}
       ${button('删除任务', 'delete-job', { id, variant: 'danger', extra: 'aria-haspopup="dialog"' })}
-      ${!p.archived && supportsBatch(p.id) && needsExecution(stateOf(job)) && !job.url ? button('复制存草稿命令', 'copy-draft-command', { id, variant: 'subtle', extra: p.skillAvailable ? '' : 'hidden' }) : ''}</details>
     </div>
     <div id="copy-result" class="modal-copy" role="status" hidden></div>`;
 }
@@ -1666,7 +1546,7 @@ async function jobDialog(id, action = 'job') {
   if (action === 'delete-job') {
     showDialog(heading, subtitle, `<div class="modal-info draft-delete-note">
       <p>${statusPill(stateOf(job))} ${job.kind === 'manual' && isPublished(job) ? '删除后，' + escape(job.day) + ' 的发布统计将减去 ' + job.quantity + ' 篇。' : '这条记录将从本地发布队列移除。稿件库和平台上的内容会保留。'}</p>
-      ${batchIds.length ? `<p>这条任务属于 ${batchIds.length} 个已保存排期。删除后可回看原排期，继续执行需重新编排。</p>` : ''}
+      ${batchIds.length ? `<p>这条任务属于 ${batchIds.length} 个已保存排期。删除后可在原排期中查看这条任务的历史位置。</p>` : ''}
       </div><form id="delete-job-form" class="modal-form" ${identity}>${reload}${modalButtons('删除任务', { destructive: true })}</form>`);
     return;
   }
@@ -1685,7 +1565,7 @@ async function jobDialog(id, action = 'job') {
     const workUrl = job.url || job.receipt?.url;
     const dialog = showDialog(heading, escape(channel.name), `<div class="draft-read-pane"><article>
       <header class="draft-read-head"><h3>${escape(job.title)}</h3>${button('编辑任务', 'job', { id })}</header>
-      <p class="draft-read-date">${statusPill(stateOf(job))} ${job.publication?.receiptSource==='agent_submit' ? 'Agent 已提交 · ' : ''}更新于 <time datetime="${escape(job.publication?.updatedAt || job.updatedAt)}">${reportTime(job.publication?.updatedAt || job.updatedAt)}</time></p>
+      <p class="draft-read-date">${statusPill(stateOf(job))} 更新于 <time datetime="${escape(job.publication?.updatedAt || job.updatedAt)}">${reportTime(job.publication?.updatedAt || job.updatedAt)}</time></p>
       <dl class="draft-read-meta job-read-meta">
         ${workUrl ? `<div><dt>作品链接</dt><dd><a class="text-link" href="${escape(workUrl)}" target="_blank" rel="noopener noreferrer">${escape(workUrl)}</a></dd></div>` : ''}
         ${job.platformId === 'bilibili' && job.receipt?.remoteId ? `<div><dt>B 站回执</dt><dd>${escape([job.receipt.platformStatus || job.receipt.detail, '稿件号 ' + job.receipt.remoteId].filter(Boolean).join(' · '))}</dd></div>` : ''}
@@ -1712,7 +1592,6 @@ async function jobDialog(id, action = 'job') {
 }
 
 async function copyJobText(id, control) {
-  const command = control.dataset.action === 'copy-draft-command';
   const result = modal.querySelector('#copy-result');
   const setResult = (message) => {
     result.textContent = message;
@@ -1720,16 +1599,14 @@ async function copyJobText(id, control) {
   };
   control.disabled = true;
   try {
-    const text = command
-      ? `npm --prefix /home/yj/data/Workbench run ${byJob(id).platformId}:draft -- ${id}`
-      : (await api('jobs/' + id + '/packet')).article.body;
+    const text = (await api('jobs/' + encodeURIComponent(id))).snapshot.body;
     try {
       await navigator.clipboard.writeText(text);
-      setResult(command ? '已复制 OpenCode 命令，可在本机终端运行。' : '已复制任务快照中的 Markdown 正文。');
+      setResult('已复制任务快照中的 Markdown 正文。');
     } catch {
-      setResult(command ? '复制下方命令后在本机终端运行。' : '可选中并复制下方正文。');
+      setResult('可选中并复制下方正文。');
       const body = document.createElement('textarea');
-      body.setAttribute('aria-label', command ? '存草稿命令' : '任务正文');
+      body.setAttribute('aria-label', '任务正文');
       body.readOnly = true;
       body.rows = 5;
       body.value = text;
@@ -1741,18 +1618,6 @@ async function copyJobText(id, control) {
   } finally {
     control.disabled = false;
   }
-}
-
-function agentDialog() {
-  showDialog('Agent 发布说明', 'B 站专栏支持单篇委托，百家号和头条号支持批次委托。',
-    `<div class="modal-info"><ol>
-      <li>B 站专栏在单条任务详情点「委托 B 站专栏子 Agent」，选择草稿、排期或立即投稿。</li>
-      <li>在发布队列选择渠道排期，排好稿件顺序和首篇时间。</li>
-      <li>点「保存并交给 Agent 发布」，队列将启动当前渠道的 Agent。已保存的批次在「我的排期」点「交给 Agent 发布」。</li>
-      <li>工作台会在本机调用 Agent。请保持本机服务和已绑定的 Chrome 运行，在排期详情查看每篇的审核或定时回执。</li>
-      <li>任务包记录建任务时的稿件、渠道和 Skill，供备份或手工交接。Agent 会直接读取这些数据。</li>
-    </ol></div>
-    <div class="form-footer"><span></span>${actionLink('查看发布队列', '#queue', { variant: 'primary' })}</div>`);
 }
 
 function showPreview(enabled) {
@@ -1783,15 +1648,15 @@ window.addEventListener('hashchange', ()=>{void refreshPublicationView();});
 window.addEventListener('hashchange', () => {
   if (modal.open && !busy) modal.close();
   render();
-  if (route().page === 'platforms') void refreshVisibleSkills();
+  if (route().page === 'platforms') void refreshVisiblePlatforms();
 });
 
 window.addEventListener('focus', refreshVisibleBrowserChecks);
 document.addEventListener('visibilitychange', refreshVisibleBrowserChecks);
 window.addEventListener('focus', refreshPublicationView);
 document.addEventListener('visibilitychange', refreshPublicationView);
-window.addEventListener('focus', refreshVisibleSkills);
-document.addEventListener('visibilitychange', refreshVisibleSkills);
+window.addEventListener('focus', refreshVisiblePlatforms);
+document.addEventListener('visibilitychange', refreshVisiblePlatforms);
 
 document.querySelector('.skip-link').addEventListener('click', (event) => {
   event.preventDefault();
@@ -1837,10 +1702,6 @@ document.addEventListener('click', (event) => {
       fileInput.click();
     }
   }
-  if (action === 'agent') agentDialog();
-  if (action === 'delegate-batch') void delegateSavedBatch(target);
-  if (action === 'skill-directory') void showSkills({ focusId: target.dataset.returnId });
-  if (action === 'read-skill') void showSkills({ id });
   if (action === 'chart-data') chartDataDialog();
   if (action === 'record-manual') manualJobDialog({ board:true, initialDay:target.dataset.day });
   if (action === 'new-manual') manualJobDialog();
@@ -1867,18 +1728,7 @@ document.addEventListener('click', (event) => {
   }
   if (action === 'queue-platform') queueDialog(undefined, id);
   if (['job', 'view-job', 'delete-job'].includes(action)) void jobDialog(id, action);
-  if (action === 'bilibili-agent') {
-    const job = byJob(id);
-    const binding = platformBinding('bilibili');
-    if (job?.platformId === 'bilibili') openBilibiliOperator(job, binding?.source === 'chrome' ? binding : null, {
-      showDialog, escape, api, notify,
-      refreshJob: async jobId => {
-        cacheJobs([await api('jobs/' + encodeURIComponent(jobId))]);
-        if (route().page === 'queue') refreshQueueList();
-      },
-    });
-  }
-  if (action === 'copy-body' || action === 'copy-draft-command') void copyJobText(id, target);
+  if (action === 'copy-body') void copyJobText(id, target);
   if (action === 'editor-preview') showPreview(true);
   if (action === 'editor-write') showPreview(false);
   if (action === 'confirm-delete') confirmDraftDeletion(id);
@@ -2081,6 +1931,6 @@ document.addEventListener('change',event=>{
 updateClock();
 setInterval(updateClock, 15_000);
 setInterval(expireBrowserChecks, 15_000);
-setInterval(refreshVisibleSkills, 15_000);
+setInterval(refreshVisiblePlatforms, 15_000);
 setInterval(refreshPublicationView, 5000);
 void load();

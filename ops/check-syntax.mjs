@@ -3,7 +3,7 @@ import { readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
-const sourceDirectories = ['chrome-binding', 'lib', 'ops', 'public', 'skills'];
+const sourceDirectories = ['chrome-binding', 'lib', 'ops', 'public'];
 
 function* modulesIn(directory) {
   for (const entry of readdirSync(join(root, directory), { withFileTypes: true })) {

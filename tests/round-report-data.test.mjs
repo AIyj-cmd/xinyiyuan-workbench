@@ -5,14 +5,13 @@ import {mkdtemp,mkdir,writeFile,readFile,rm,symlink} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {buildRoundBundle} from '../lib/monitor/round-report-data.mjs';
-import {runOfflineAnalysis,readRoundFile,digest} from '../lib/monitor/round-report-offline.mjs';
 
 const week='2026-11-23',occurrence=Date.parse('2026-11-28T01:00:00Z');
 const nextMonday=Date.parse('2026-11-30T01:00:00Z');
 const target='新亦源鞋服云仓';
 const sessionUrls={
   doubao:'https://www.doubao.com/chat/123456789',
-  yuanbao:'https://yuanbao.tencent.com/chat/agentXYZ/conversationABC',
+  yuanbao:'https://yuanbao.tencent.com/chat/fixtureXYZ/conversationABC',
   wenxin:'https://wenxin.baidu.com/search/123456789',
   deepseek:'https://chat.deepseek.com/a/chat/s/01234567-abcd-4321-abc0',
   qianwen:'https://www.qianwen.com/?sessionId=12345678abcd',
@@ -55,7 +54,7 @@ async function fixture(t) {
       await writeFile(join(runRoot,id,'report/summary.json'),JSON.stringify(saved));
     }
   }
-  return {week,occurrence,scheduleId,runs,runRoot,reference,analyze:async()=>null};
+  return {week,occurrence,scheduleId,runs,runRoot,reference};
 }
 
 test('同轮五平台按计划题面归并，跨自然周保留真实时间，原答、同现与来源各自按实际证据计量',async t=>{
@@ -89,59 +88,10 @@ test('同轮五平台按计划题面归并，跨自然周保留真实时间，�
     assert.equal(platform.records[16].kind,'brand');
     assert.equal(platform.records[19].time,new Date(nextMonday).toISOString());
   }
-  assert.equal(x.platforms.find(p=>p.id==='wenxin').skill,null);
-  assert.equal(x.platforms.find(p=>p.id==='yuanbao').skill.metrics.top1_samples,8);
-  assert.equal(x.platforms.find(p=>p.id==='yuanbao').skill.source,'saved');
-  assert.deepEqual(x.platforms.find(p=>p.id==='yuanbao').skill.metrics.sentiments,{positive:3});
-});
-
-test('全部原答完成验证才补算缺少的分析，已有顺位直接使用，补算失败仍可取得全文',async t=>{
-  const f=await fixture(t);
-  const calls=[];
-  f.analyze=async({run,expectedHash})=>{
-    calls.push(run.platform);
-    assert.match(expectedHash,/^[0-9a-f]{64}$/);
-    if(run.platform==='deepseek')throw Error('本机分析器未安装');
-    return {input_file:run.platform+'-crawl.json',samples:{valid:20},target:{entity:target,
-      metrics:{top1_samples:1,top3_samples:2,top5_samples:4,sentiment_total:6,sentiment_counts:{neutral:6}},
-      comparison_rows:[{name:'菜鸟',role:'competitor',aliases:[]}]},questions:run.rule.questions.map(question=>({question}))};
-  };
-  const result=await buildRoundBundle(f);
-  assert.deepEqual(calls.sort(),['deepseek','doubao','qianwen','wenxin']);
-  assert.ok(result.vendors.includes('菜鸟'));
-  assert.equal(result.platforms.find(p=>p.id==='wenxin').skill.source,'offline');
-  assert.equal(result.platforms.find(p=>p.id==='yuanbao').skill.source,'saved');
-  const d=result.platforms.find(p=>p.id==='deepseek');assert.equal(d.skill,null);assert.equal(d.records.length,20);
-  calls.length=0;
-  const last=f.runs.find(r=>r.platform==='qianwen');
-  await rm(join(f.runRoot,last.id,last.platform+'-crawl.json'));
-  await assert.rejects(()=>buildRoundBundle(f));
-  assert.deepEqual(calls,[]);
-});
-
-test('离线规则分析只读已核验文件，禁用外连、子进程和语义复核，结果仅保存在临时目录',async t=>{
-  const f=await fixture(t),run=f.runs.find(r=>r.platform==='deepseek');
-  const skillRoot=join(f.runRoot,'skills'),scripts=join(skillRoot,'yao-deepseek-crawler','scripts');
-  await mkdir(scripts,{recursive:true});
-  await writeFile(join(scripts,'analyze_deepseek_results.py'),[
-    'import sys, os, json, socket, subprocess',
-    'from pathlib import Path',
-    'assert "OPENAI_API_KEY" not in os.environ and sys.argv[sys.argv.index("--semantic-review")+1] == "off"',
-    'try: socket.socket()',
-    'except RuntimeError: pass',
-    'else: raise ValueError("socket permitted")',
-    'try: subprocess.run(["nonexistent-offline-command"])',
-    'except RuntimeError: pass',
-    'else: raise ValueError("subprocess permitted")',
-    'folder=Path(sys.argv[sys.argv.index("--out-dir")+1]);folder.mkdir()',
-    '(folder/"summary.json").write_text(json.dumps({"hashInput":Path(sys.argv[1]).name,"temp":str(folder.parent)}))',
-  ].join('\n'));
-  const hash=digest(await readRoundFile(f.runRoot,run.id,'deepseek-crawl.json'));
-  const input={run,expectedHash:hash,runRoot:f.runRoot,skillRoot};
-  const summary=await runOfflineAnalysis(input);
-  assert.equal(summary.hashInput,'deepseek-crawl.json');
-  await assert.rejects(()=>readFile(join(summary.temp,'deepseek-crawl.json')),{code:'ENOENT'});
-  await assert.rejects(()=>runOfflineAnalysis({...input,expectedHash:'other'}),/变化/);
+  assert.equal(x.platforms.find(p=>p.id==='wenxin').analysis,null);
+  assert.equal(x.platforms.find(p=>p.id==='yuanbao').analysis.metrics.top1_samples,8);
+  assert.equal(x.platforms.find(p=>p.id==='yuanbao').analysis.source,'saved');
+  assert.deepEqual(x.platforms.find(p=>p.id==='yuanbao').analysis.metrics.sentiments,{positive:3});
 });
 
 test('完整报告只使用同一排期目标和二十道纯实采，拒绝错档、缺题、混题、早于排期的样本及越界文件',async t=>{

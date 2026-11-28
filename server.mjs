@@ -7,33 +7,24 @@ import { createMailService } from './lib/official-mail.mjs';
 import { createMonitorService } from './lib/monitor-service.mjs';
 import { createWeeklyReports, recentQuestionsSync, defaultReportRoot } from './lib/monitor-reports.mjs';
 import { createWeeklyArchive, renderRunDocument } from './lib/monitor/weekly-archive.mjs';
-import { createRoundReportJob } from './lib/monitor/round-report-job.mjs';
-import { attachRoundReview } from './lib/monitor/round-report-review.mjs';
-import { expectedBilibiliAccount, validateBilibiliInput } from './lib/bilibili-publication.mjs';
-import { isChildPaused } from './lib/resident-child-control.mjs';
-import { createArchivedWordReader, repairResidentWordDrafts } from './lib/resident-word-repair.mjs';
+import { createArchivedWordReader, repairArchivedWordDrafts } from './lib/archived-word-repair.mjs';
 import { readPageSettings } from './lib/page-settings.mjs';
 import { observeRequest } from './lib/log-request.mjs';
-import { probeModelGateway, settingsAt } from './lib/model-settings.mjs';
-import { modelCatalog } from './lib/model-catalog.mjs';
-import { readGeoPhotoSettings } from './lib/geo-photo-settings.mjs';
 import { createServer } from 'node:http';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { readFile, realpath, stat } from 'node:fs/promises';
+import { readFile, realpath } from 'node:fs/promises';
 import { dirname, extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildAgentPacket } from './lib/agent.mjs';
 import { openStore, RequestError } from './lib/store.mjs';
 import { importWord, inspectWord, maxWordBytes } from './lib/word-import.mjs';
 import { batchPreview, BatchInputError, rebaseSavedBatch } from './lib/baijiahao-plan.mjs';
 import { publicationStatus } from './lib/publication-status.mjs';
-import { createQueueExecution } from './lib/queue-execution.mjs';
+import { createPublicationHistory } from './lib/publication-history.mjs';
 import { checkRecordFilters, recordFilters, workloadRecords } from './public/workload-records.mjs';
 
 const publicRoot = fileURLToPath(new URL('./public', import.meta.url));
-const skillRoot = fileURLToPath(new URL('./skills', import.meta.url));
 const markdownScript = fileURLToPath(new URL('./node_modules/markdown-it/dist/browser/markdown-it.umd.min.js', import.meta.url));
 const defaultDataDirectory = fileURLToPath(new URL('./.data', import.meta.url));
 const maxRequestBytes = 2 * 1024 * 1024;
@@ -74,29 +65,6 @@ function json(response, status, data) {
   });
   response.end(body);
 }
-
-async function skillDocument(platform, file = 'SKILL.md') {
-  if (!platform) return null;
-  const main = file === 'SKILL.md';
-  if (!main && !(file.startsWith('references/') && extname(file) === '.md'
-      && file.split('/').every(part => part && !part.startsWith('.') && !/[\\\x00-\x1f]/.test(part)))) return null;
-  const folder = resolve(skillRoot, platform.skill);
-  const allowed = main ? folder : resolve(folder, 'references');
-  try {
-    const fullPath = await realpath(resolve(folder, file));
-    if (!fullPath.startsWith(allowed + sep) || extname(fullPath) !== '.md') return null;
-    return (await stat(fullPath)).isFile() ? fullPath : null;
-  } catch (error) {
-    if (['ENOENT', 'ENOTDIR'].includes(error.code)) return null;
-    throw error;
-  }
-}
-
-async function withSkillStatus(platform) {
-  return { ...platform, skillAvailable: Boolean(await skillDocument(platform)) };
-}
-
-const readPlatforms = entries => Promise.all(entries.map(withSkillStatus));
 
 async function readBytes(request, limit, tooLarge) {
   if (Number(request.headers['content-length']) > limit) throw new RequestError(413, tooLarge);
@@ -233,19 +201,11 @@ async function handleMonitor(monitor, weekly, request, response, route) {
       return serveMonitorReport(response,file.path,{generated:file.generated,downloadName:file.generated&&route.searchParams.get('download')==='1'&&name});
     }
   }
-  if (section === 'skills' && parts.length === 2 && method === 'GET')
-    return json(response,200,await monitor.skill(id));
   if (section === 'questions' && parts.length === 1) {
     if (method === 'GET') return json(response,200,monitor.questionBank());
     if (method === 'PUT') return json(response,200,monitor.updateQuestions(await readJson(request)));
   }
-  if (section === 'rules' && parts.length === 2 && method === 'PUT')
-    return json(response,200,await monitor.updateRule(id,await readJson(request)));
   if (section === 'runs') {
-    if(parts.length === 1 && method === 'POST') return json(response,202,await monitor.start(await readJson(request)));
-    if(parts.length===3 && action==='retry' && method==='POST'){
-      return json(response,202,await monitor.retry(id));
-    }
     if(parts.length === 3 && action === 'statistics' && method === 'GET') {
       const content=await renderRunDocument(monitor.resultStatistics(id));
       response.setHeader('Content-Security-Policy',"sandbox; default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'");
@@ -254,22 +214,14 @@ async function handleMonitor(monitor, weekly, request, response, route) {
     }
     if(parts.length === 3 && action === 'report' && method === 'GET') return serveMonitorReport(response,await monitor.reportPath(id));
   }
-  if (section === 'schedules') {
-    if(parts.length === 1 && method === 'POST') return json(response,201,await monitor.saveSchedule(await readJson(request)));
-    if(parts.length === 2 && method === 'PATCH') return json(response,200,await monitor.saveSchedule(await readJson(request),id));
-    if(parts.length === 2 && method === 'DELETE') {
-      await monitor.deleteSchedule(id);
-      return json(response,200,{id});
-    }
-  }
   throw new RequestError(404,'找不到这个数据监测接口。');
 }
 
-async function handleApi(store, execution, settings, photoSettings, mail, monitor, weekly, request, response, route, runBilibili) {
+async function handleApi(store, history, mail, monitor, weekly, request, response, route) {
   const { pathname, searchParams } = route;
   const { method } = request;
   if(pathname==='/api/brand-facts'||pathname.startsWith('/api/brand-facts/'))
-    return handleBrandFacts({store,execution,request,response,route,readJson,json});
+    return handleBrandFacts({store,history,request,response,route,readJson,json});
   if(pathname==='/api/monitor'||pathname.startsWith('/api/monitor/'))return handleMonitor(monitor,weekly,request,response,route);
   if(pathname==='/api/logs'&&method==='GET')return json(response,200,store.logs.list(searchParams));
   if(pathname==='/api/logs/interactions'&&method==='POST'){
@@ -287,42 +239,30 @@ async function handleApi(store, execution, settings, photoSettings, mail, monito
     return json(response,200,mail.list());
   }
   if (pathname === '/api/mail/sync' && method === 'POST') {
-    mail.collect((await readJson(request))?.older===true,request.audit?.trace);
-    return json(response,202,{started:true});
+    const result = await mail.collect((await readJson(request))?.older===true,request.audit?.trace);
+    return json(response,200,result);
   }
-  const letter=/^\/api\/mail\/letters\/(\d+)(\/draft)?$/.exec(pathname);
+  const letter=/^\/api\/mail\/letters\/(\d+)$/.exec(pathname);
   if (letter) {
     const id=Number(letter[1]);
-    if (!letter[2] && method==='GET') return json(response,200,mail.getLetter(id));
-    if (!letter[2] && method==='PATCH') return json(response,200,mail.edit(id,await readJson(request)));
-    if (letter[2] && method==='POST') return json(response,200,await mail.draft(id,request.audit?.trace));
+    if (method==='GET') return json(response,200,mail.getLetter(id));
+    if (method==='PATCH') return json(response,200,mail.edit(id,await readJson(request)));
   }
-  if (pathname === '/api/model-settings') {
-    if (method === 'GET') return json(response,200,settings.visible());
-    if (method === 'PUT') return json(response,200,settings.save(await readJson(request)));
-  }
-  if (pathname === '/api/model-settings/models' && method === 'GET')
-    return json(response,200,await modelCatalog(settings,searchParams.get('refresh')==='1'));
-  if (pathname === '/api/model-settings/test' && method === 'POST')
-    return json(response,200,await probeModelGateway(await readJson(request)));
-  if (pathname === '/api/geo/photo-settings' && method === 'GET')
-    return json(response,200,await photoSettings());
   if (pathname === '/api/workspace' && method === 'GET') {
-    const summary = execution.summaries();
+    const summary = history.summaries();
     const workspace = store.workspace(summary.receipts);
-    workspace.platforms = await readPlatforms(workspace.platforms);
-    workspace.execution = summary;
+    workspace.publicationHistory = summary;
     workspace.pageSettings=readPageSettings(store.db);
     return json(response, 200, workspace);
   }
   if (pathname === '/api/publications' && method === 'GET') {
-    return json(response,200,{jobs:store.publicationJobs(execution.receipts()),draftIds:store.activeDraftIds()});
+    return json(response,200,{jobs:store.publicationJobs(history.receipts()),draftIds:store.activeDraftIds()});
   }
   const workload = /^\/api\/workload\/(\d{4}-\d{2})(?:\/(target|other|reports|records|export\.xlsx)(?:\/(month|\d{4}-\d{2}-\d{2}))?)?$/.exec(pathname);
   if (workload) {
     const [,month,action,slot] = workload;
     const channels = [...store.platforms(), ...store.platforms(true)];
-    const jobs = () => store.publicationJobs(execution.receipts());
+    const jobs = () => store.publicationJobs(history.receipts());
     const read = () => store.workload.read(month,channels,jobs());
     const filtersFor = data => {
       const filters = recordFilters(searchParams);
@@ -363,16 +303,16 @@ async function handleApi(store, execution, settings, photoSettings, mail, monito
     } else if (method !== 'GET') throw new RequestError(405,'请使用 GET 查看工作量。');
     return json(response,200,read());
   }
-  if (pathname === '/api/queue/execution' && method === 'GET') return json(response, 200, execution.summaries());
+  if (pathname === '/api/queue/history' && method === 'GET') return json(response, 200, history.summaries());
   if (pathname === '/api/platforms' && method === 'GET') {
     if (searchParams.get('catalog') === '1') {
       const catalog = store.platformCatalog();
-      return json(response, 200, { ...catalog, platforms: await readPlatforms(catalog.platforms) });
+      return json(response, 200, catalog);
     }
-    return json(response, 200, await readPlatforms(store.platforms()));
+    return json(response, 200, store.platforms());
   }
   if (pathname === '/api/platforms' && method === 'POST') {
-    return json(response, 201, await withSkillStatus(store.addPlatform(await readJson(request))));
+    return json(response, 201, store.addPlatform(await readJson(request)));
   }
   const platformRoute = /^\/api\/platforms\/([a-z0-9-]+)(\/restore)?$/.exec(pathname);
   if (platformRoute && !platformRoute[2] && method === 'DELETE') {
@@ -381,17 +321,7 @@ async function handleApi(store, execution, settings, photoSettings, mail, monito
     return response.end();
   }
   if (platformRoute?.[2] && method === 'POST') {
-    return json(response, 200, await withSkillStatus(store.setPlatformEnabled(platformRoute[1], true)));
-  }
-  const skill = /^\/api\/platforms\/([a-z0-9-]+)\/skill$/.exec(pathname);
-  if (skill && method === 'GET') {
-    const platform = store.platform(skill[1]);
-    const file = searchParams.get('file') ?? 'SKILL.md';
-    const main = await skillDocument(platform);
-    if (!main) throw new RequestError(404, '此渠道尚未接入 Skill。');
-    const path = file === 'SKILL.md' ? main : await skillDocument(platform, file);
-    if (!path) throw new RequestError(404, '未找到这份 Skill 文档。');
-    return json(response, 200, { file, content: await readFile(path, 'utf8') });
+    return json(response, 200, store.setPlatformEnabled(platformRoute[1], true));
   }
   if (pathname === '/api/drafts' && method === 'GET') {
     return json(response, 200, store.drafts(searchParams.get('q') ?? ''));
@@ -405,7 +335,7 @@ async function handleApi(store, execution, settings, photoSettings, mail, monito
   if (trashed && !trashed[2] && method === 'GET') return json(response,200,store.trashedDraft(trashed[1]));
   if (trashed?.[2] && method === 'POST') {
     const input = await readJson(request);
-    return json(response,200,store.restoreDraft(trashed[1],input?.deletedAt,execution.receipts()));
+    return json(response,200,store.restoreDraft(trashed[1],input?.deletedAt,history.receipts()));
   }
   if (['/api/drafts/import-word','/api/drafts/inspect-word'].includes(pathname) && method === 'POST') {
     const bytes = await readBytes(request, maxWordBytes, '每份 Word 文件最大为 20 MB，请拆分或压缩后重试。');
@@ -421,14 +351,14 @@ async function handleApi(store, execution, settings, photoSettings, mail, monito
   }
   if (pathname === '/api/jobs' && method === 'GET') {
     return json(response, 200, store.jobs({
-      receipts: execution.receipts(),
+      receipts: history.receipts(),
       q: searchParams.get('q') ?? '', platform: searchParams.get('platform') ?? '', status: searchParams.get('status') || 'all',
       view: searchParams.get('view') || '', day: searchParams.get('day') || '', page: searchParams.get('page'),
     }));
   }
   if (pathname === '/api/jobs' && method === 'POST') {
     const result = store.createJobs(await readJson(request));
-    const statusOf = store.publicationLookup(execution.receipts());
+    const statusOf = store.publicationLookup(history.receipts());
     for (const job of result.jobs) job.publication=statusOf(job);
     return json(response, result.createdCount ? 201 : 200, result);
   }
@@ -437,42 +367,25 @@ async function handleApi(store, execution, settings, photoSettings, mail, monito
     return json(response, created ? 201 : 200, { ...job, publication:publicationStatus(job) });
   }
   const conflictRoute = /^\/api\/(baijiahao|toutiao)\/schedule-conflicts$/.exec(pathname);
-  if (conflictRoute && method === 'GET') return json(response,200,execution.scheduleConflicts(conflictRoute[1],{
+  if (conflictRoute && method === 'GET') return json(response,200,history.scheduleConflicts(conflictRoute[1],{
     firstAt:searchParams.get('firstAt'), batchId:searchParams.get('batch')
   }));
-  const executionRoute = /^\/api\/(baijiahao|toutiao)\/batches\/([a-f\d-]{36})\/(execution|check|grant)$/.exec(pathname);
-  if (executionRoute) {
-    const [, platform, id, action] = executionRoute;
-    if (action === 'execution' && method === 'GET') return json(response, 200, execution.details(platform, id));
-    if (action === 'execution' && method === 'POST')
-      return json(response, 200, execution.command(platform, id, await readJson(request)));
-    if (action === 'check' && method === 'GET') return json(response, 200, execution.preflight(platform, id));
-    if (action === 'grant' && method === 'GET') {
-      execution.grant(platform, id, request.headers.authorization, searchParams.get('task'));
-      response.writeHead(204);
-      return response.end();
-    }
-  }
+  const receiptsRoute = /^\/api\/(baijiahao|toutiao)\/batches\/([a-f\d-]{36})\/receipts$/.exec(pathname);
+  if (receiptsRoute && method === 'GET') return json(response,200,history.details(receiptsRoute[1],receiptsRoute[2]));
   const batchRoute = /^\/api\/(baijiahao|toutiao)\/(preview|batches|batch-articles)(?:\/([a-f\d-]{36}))?$/.exec(pathname);
   if (batchRoute) {
     const [, platformId, action, batchId] = batchRoute;
     if (action === 'batch-articles' && method === 'GET' && !batchId)
-      return json(response,200,store.batchArticles(platformId,execution.receipts()));
+      return json(response,200,store.batchArticles(platformId,history.receipts()));
     if (action === 'preview' && method === 'GET' && !batchId) {
       store.requireActivePlatform(platformId);
       return json(response, 200, batchPreview(searchParams.get('firstAt'), [], platformId));
     }
     if (action === 'batches' && method === 'POST' && !batchId) {
       const input = await readJson(request);
+      if (input && Object.hasOwn(input,'delegateAccount'))
+        throw new RequestError(410,'工作台现仅保存手工排期。请刷新页面后重新保存。');
       const result = store.createBatch(platformId,input);
-      if (Object.hasOwn(input,'delegateAccount')) {
-        try {
-          result.execution = execution.command(platformId,result.batch.id,{action:'start',account:input.delegateAccount});
-        } catch (error) {
-          if (!(error instanceof RequestError)) throw error;
-          result.delegationError = error.message;
-        }
-      }
       return json(response, result.created ? 201 : 200, result);
     }
     if (action === 'batches' && method === 'GET' && batchId) {
@@ -503,43 +416,30 @@ async function handleApi(store, execution, settings, photoSettings, mail, monito
     response.writeHead(204);
     return response.end();
   }
-  const bili = /^\/api\/jobs\/([a-f\d-]{36})\/bilibili-agent$/.exec(pathname);
-  if(bili && method==='POST'){
-    const {mode,scheduledAt,profile,expectedAccount}=await readJson(request);
-    return json(response,200,await runBilibili({taskId:bili[1],mode,scheduledAt,profile,expectedAccount}));
-  }
-  const job = /^\/api\/jobs\/([a-f\d-]{36})(\/packet)?$/.exec(pathname);
-  if (job && !job[2] && method === 'GET') {
+  const job = /^\/api\/jobs\/([a-f\d-]{36})$/.exec(pathname);
+  if (job && method === 'GET') {
     const detail = store.job(job[1]);
-    const receipt = execution.receipts().find(r => r.task === job[1]);
+    const receipt = history.receipts().find(r => r.task === job[1]);
     if (receipt) detail.receipt = receipt;
     if(detail.platformId==='bilibili' && detail.kind!=='manual'){
-      const draft=store.db.prepare("SELECT result,received_at FROM resident_channel_commands WHERE task=? AND operation='draft' AND state='confirmed'").get(job[1]);
-      if(draft)detail.draftReceipt={...JSON.parse(draft.result),confirmedAt:draft.received_at};
+      const draft=history.draftReceipt(job[1]);
+      if(draft)detail.draftReceipt=draft;
     }
     detail.publication = publicationStatus(detail,receipt,Boolean(detail.batchIds.length));
     response.setHeader('ETag', '"' + detail.revision + '"');
     return json(response, 200, detail);
   }
-  if (job && !job[2] && method === 'PATCH') {
+  if (job && method === 'PATCH') {
     const input = await readJson(request);
-    const receipts = execution.receipts();
+    const receipts = history.receipts();
     const updated = store.updateJob(job[1], input, request.headers['if-match'],receipts);
     updated.publication = store.publicationLookup(receipts)(updated);
     return json(response, 200, updated);
   }
-  if (job && !job[2] && method === 'DELETE') {
-    store.deleteJob(job[1], request.headers['if-match'],execution.receipts());
+  if (job && method === 'DELETE') {
+    store.deleteJob(job[1], request.headers['if-match'],history.receipts());
     response.writeHead(204);
     return response.end();
-  }
-  if (job?.[2] && method === 'GET') {
-    const task = store.jobForPacket(job[1]);
-    const packet = buildAgentPacket(task, store.platform(task.platformId));
-    if (searchParams.get('download') === '1') {
-      response.setHeader('Content-Disposition', `attachment; filename="publish-${job[1]}.json"`);
-    }
-    return json(response, 200, packet);
   }
   throw new RequestError(404, '找不到这个接口。');
 }
@@ -565,60 +465,31 @@ async function handleVerifiedBinding(store, request, response, platformId) {
 
 export function createWorkbenchServer({
   databasePath = resolve(process.env.WORKBENCH_DATA_DIR || defaultDataDirectory, 'workbench.sqlite'),
-  launchAgent, now, stateDir, workRoot, coverConfig, mailOptions = {}, monitorOptions = {}, bilibiliAgent,
+  now, workRoot, mailOptions = {}, monitorOptions = {},
 } = {}) {
   const store = openStore(databasePath,now);
   const transient = databasePath === ':memory:' ? mkdtempSync(resolve(tmpdir(),'xyy-workbench-')) : null;
   const dataDir = transient || dirname(resolve(databasePath));
-  const settingsDir = stateDir || resolve(dataDir,'creation');
-  const settingsPath = resolve(settingsDir,'settings.json');
-  const settings = settingsAt(settingsPath);
-  const photoSettings = () => readGeoPhotoSettings(settingsDir,coverConfig);
   const archiveReader = createArchivedWordReader(store.db,{
     workRoot:workRoot || (transient ? resolve(transient,'work') : resolve(homedir(),'data','工作')),
-    stateDir:settingsDir,
   });
-  const execution = createQueueExecution(store, {
-    dataDir: transient ? null : dataDir,
-    ...(stateDir && {modelSettings:settingsPath}),
-    port: () => server.address().port, launch: launchAgent, now,
-  });
-  const mail = createMailService({
-    dir:resolve(dataDir,'mail'), modelSettings:settingsPath,
-    now,logs:store.logs,isPaused:()=>isChildPaused(store.db,'official-mail'),...mailOptions,
-  });
-  const {reportRoot=process.env.WORKBENCH_GEO_REPORT_ROOT || defaultReportRoot,...monitorConfig} = monitorOptions;
-  const autoArchive=monitorConfig.autoArchive === true;
-  const runRoot=resolve(monitorConfig.runRoot || resolve(dataDir,'monitor-runs'));
-  const monitor = createMonitorService(store.monitor,{
-    dataDir, now, logs:store.logs, archiveRoot:reportRoot, settingsPath,
-    defaultQuestions:()=>recentQuestionsSync(reportRoot,(now || Date.now)()),
-    businessProfile:()=>execution.profileForMonitoring(), ...monitorConfig,
-    onScheduledComplete:()=>{if(autoArchive)void roundReports.tick();},
+  const history = createPublicationHistory(store, {dataDir:transient ? null : dataDir,now});
+  const mail = createMailService({dir:resolve(dataDir,'mail'),now,logs:store.logs,...mailOptions});
+  const reportRoot=monitorOptions.reportRoot || process.env.WORKBENCH_GEO_REPORT_ROOT || defaultReportRoot;
+  const runRoot=resolve(monitorOptions.runRoot || resolve(dataDir,'monitor-runs'));
+  const monitor=createMonitorService(store.monitor,{
+    dataDir,runRoot,now,defaultQuestions:monitorOptions.defaultQuestions ?? (()=>recentQuestionsSync(reportRoot,(now || Date.now)())),
   });
   const sampleWeeks=()=>monitor.sampleWeeks();
   const samples=(from,until)=>monitor.weeklySamples(from,until);
   const reports = createWeeklyReports({root:reportRoot,now,samples,sampleWeeks,
     roundSamples:monitor.roundSamples});
-  const archive = createWeeklyArchive({root:reportRoot,now,reports,sampleWeeks,logs:store.logs});
-  const roundReports=createRoundReportJob({db:store.db,root:reportRoot,runRoot,skillRoot:monitorConfig.skillRoot,now,logs:store.logs,
-    reference:reports.reference,onPublished:round=>attachRoundReview(resolve(dataDir,'codex-geo','weeks'),round)});
+  const archive = createWeeklyArchive({root:reportRoot,now,reports,logs:store.logs});
   const insights=createInsightReader({reports,archive,db:store.db,runRoot,reportCode,now});
   const today=()=>beijingDay((now||Date.now)());
   const monthly={originals:createMonthlyArchive(reportRoot),current:()=>today().slice(0,7),
     summary:month=>readMonthlyStatistics(month,{archive,reports,samples})};
   const weekly = {...reports,archive,insights,monthly};
-  const runBilibili=async (input,signal)=>{
-    validateBilibiliInput(input);
-    const job=store.jobForPacket(input.taskId);
-    if(job.platformId!=='bilibili')throw new RequestError(400,'请选择 B 站的队列任务。');
-    store.requireActivePlatform('bilibili');
-    const expectedAccount=expectedBilibiliAccount(store.verifiedBinding('bilibili'),input.expectedAccount);
-    if(isChildPaused(store.db,'bilibili-operator'))throw new RequestError(409,'B 站专栏运营员已暂停接单。');
-    const invoke=bilibiliAgent || (await import('./skills/xyy-publish-bilibili/scripts/run-agent.mjs')).invokeBilibiliAgent;
-    try{return await invoke({...input,expectedAccount},{port:server.address().port,dataDir,signal});}
-    catch(error){throw new RequestError(error.status && Number.isInteger(error.status) ? error.status : 409,String(error.message || 'B 站子 Agent 尚未返回结果。').slice(0,1000));}
-  };
   const server = createServer({ requestTimeout: 30_000 }, async (request, response) => {
     secureHeaders(response);
     try {
@@ -644,7 +515,7 @@ export function createWorkbenchServer({
           throw new RequestError(403, '请在工作台内操作。');
         }
         observeRequest(request,response,route,store.logs,now);
-        await handleApi(store, execution, settings, photoSettings, mail, monitor, weekly, request, response, route, runBilibili);
+        await handleApi(store, history, mail, monitor, weekly, request, response, route);
       } else {
         await serveStatic(request, response, route.pathname);
       }
@@ -665,17 +536,15 @@ export function createWorkbenchServer({
   let startupRepair;
   const repairController=new AbortController();
   server.once('listening', () => {
-    execution.start(); mail.start(); monitor.startWorker();
-    startupRepair=repairResidentWordDrafts({store,archive:archiveReader},{signal:repairController.signal}).then(summary=>{
+    history.syncReceipts();
+    startupRepair=repairArchivedWordDrafts({store,archive:archiveReader},{signal:repairController.signal}).then(summary=>{
       if(summary.updated||summary.failed)store.logs.append({source:'service',module:'drafts',action:'恢复 Word 原稿表格',
         result:summary.failed?'warning':'success',detail:`已升级 ${summary.updated} 篇，保留 ${summary.skipped} 篇现有正文，失败 ${summary.failed} 篇。`});
     }).catch(error=>{if(!repairController.signal.aborted)console.error('Word 旧稿格式恢复未完成',error.message);});
-    if(autoArchive){archive.start();roundReports.start();}
   });
   server.once('close', () => {
     repairController.abort();
-    execution.close();
-    void Promise.allSettled([startupRepair,mail.close(),monitor.close(),archive.close(),roundReports.close()]).then(()=>{
+    void Promise.allSettled([startupRepair,mail.close(),archive.close()]).then(()=>{
       store.close();
       if(transient)rmSync(transient,{recursive:true,force:true});
     });

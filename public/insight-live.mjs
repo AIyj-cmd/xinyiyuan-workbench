@@ -58,29 +58,29 @@ export function mountInsightLive(host,week,{api,escape}) {
       (seen.note?'<details><summary>采集器来源备注</summary><p>'+escape(seen.note)+'</p></details>':'')+
       (record.conversationURL?'<p>'+link(record.conversationURL,'打开此次原会话 ↗')+'</p>':'');
   }
-  function skillSection(skill) {
-    if(!skill)return '';
+  function archiveSection(archive) {
+    if(!archive)return '';
     const table=(headers,rows)=>'<div class="il-table"><table><thead><tr>'+headers.map(h=>'<th scope="col">'+escape(h)+'</th>').join('')+
       '</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map((v,i)=>i?'<td>'+escape(v)+'</td>':'<th scope="row">'+escape(v)+'</th>').join('')+'</tr>').join('')+'</tbody></table></div>';
     const pairs=(data,labels)=>Object.entries(labels).filter(([k])=>Number.isFinite(data[k])).map(([k,l])=>[l,number(data[k])]);
     const tags=rows=>rows.map(([label,val])=>'<span>'+escape(label)+' <b>'+escape(val)+'</b></span>').join('');
     const frac=(n,total)=>!Number.isFinite(n)||!Number.isFinite(total)||!total?'—':n+' / '+total+'（'+Number((n/total*100).toFixed(2))+'%）';
-    const m=skill.metrics, n=skill.valid;
+    const m=archive.metrics, n=archive.valid;
     const rows=[['提及目标',frac(m.mentioned_samples,n)],['Top 1',frac(m.top1_samples,n)],['Top 3',frac(m.top3_samples,n)],
       ['Top 5',frac(m.top5_samples,n)],['平均出现顺位',number(m.average_rank)]];
     const sentiments=['positive','neutral','negative'].map((key,i)=>[[ '正向','中性','负向'][i],frac(m.sentiments[key]??(m.sentiment_total>0?0:null),m.sentiment_total)]);
-    const comparisons=skill.competitors.map(c=>[c.name,frac(c.mentioned_samples,n),frac(c.top1_samples,n),frac(c.top3_samples,n),frac(c.top5_samples,n),number(c.average_rank)]);
-    const sourceDist=Object.entries(skill.distributions).flatMap(([group,items])=>items.map(i=>[group,i.name,i.count]));
-    return '<details class="il-skill" open><summary>原 Skill 任务指标</summary><p>本任务全部有效回答 '+number(n)+' 条，含各题型及采样日。Top 指已识别实体在回答中首次出现的次序。情感按目标别称附近文句的词汇分类。</p>'+
+    const comparisons=archive.competitors.map(c=>[c.name,frac(c.mentioned_samples,n),frac(c.top1_samples,n),frac(c.top3_samples,n),frac(c.top5_samples,n),number(c.average_rank)]);
+    const sourceDist=Object.entries(archive.distributions).flatMap(([group,items])=>items.map(i=>[group,i.name,i.count]));
+    return '<details class="il-archive" open><summary>历史采样指标</summary><p>本任务全部有效回答 '+number(n)+' 条，含各题型及采样日。Top 指已识别实体在回答中首次出现的次序。情感按目标别称附近文句的词汇分类。</p>'+
       '<div class="il-report-stats">'+tags(rows)+'</div><div class="il-report-stats">'+tags(sentiments)+'</div>'+
       '<details><summary>提及强度、采集与来源统计</summary><div class="il-report-stats">'+tags(pairs(m,{mention_total:'目标提及总次数',avg_mentions_per_sample:'每份回答平均提及',avg_mentions_per_mentioned_sample:'提及回答内平均次数',reference_mentions:'含目标词的来源记录',reference_domain_count:'对应来源域名',reference_url_count:'对应来源 URL'}))+
-      tags(pairs(skill.samples,{planned:'计划采样',completed:'完成',valid:'有效',failed:'失败',pending:'待处理',question_count:'问题数',answer_chars:'回答字符合计',reference_count:'已提取来源记录',unique_urls:'去重 URL',unique_domains:'独立域名',mobile_search_material_count:'移动检索材料',mobile_cited_search_material_count:'已引材料',mobile_uncited_search_material_count:'未引材料',fresh_chat_ok_samples:'已验证新会话'}))+
-      tags(pairs(skill.entities,{target_count:'目标实体',competitor_count:'竞品实体',same_type_candidate_count:'同类候选',candidate_count:'候选实体',noise_count:'筛除项'}))+
-      (skill.semanticStatus?'<span>实体复核 '+escape(skill.semanticStatus)+(skill.reviewed==null?'':' · '+number(skill.reviewed)+' 项')+'</span>':'')+
+      tags(pairs(archive.samples,{planned:'计划采样',completed:'完成',valid:'有效',failed:'失败',pending:'待处理',question_count:'问题数',answer_chars:'回答字符合计',reference_count:'已提取来源记录',unique_urls:'去重 URL',unique_domains:'独立域名',mobile_search_material_count:'移动检索材料',mobile_cited_search_material_count:'已引材料',mobile_uncited_search_material_count:'未引材料',fresh_chat_ok_samples:'已验证新会话'}))+
+      tags(pairs(archive.entities,{target_count:'目标实体',competitor_count:'竞品实体',same_type_candidate_count:'同类候选',candidate_count:'候选实体',noise_count:'筛除项'}))+
+      (archive.semanticStatus?'<span>实体复核 '+escape(archive.semanticStatus)+(archive.reviewed==null?'':' · '+number(archive.reviewed)+' 项')+'</span>':'')+
       '</div><p>来源数字仅反映原分析器实际提取的材料。来源面板可读情况见各条原答。</p></details>'+
       (comparisons.length?'<details><summary>同类实体对比（'+comparisons.length+'）</summary>'+table(['实体','提及 / 有效样本','Top 1','Top 3','Top 5','平均顺位'],comparisons)+'</details>':'')+
-      (skill.questions.length?'<details><summary>逐题采样质量（'+skill.questions.length+'）</summary>'+table(['问题','计划','完成','有效','失败','待处理','抽取来源','回答字符'],skill.questions.map(q=>[q.question,...['planned','completed','valid','failed','pending','reference_count','answer_chars'].map(k=>number(q[k]))]))+'</details>':'')+
-      (skill.titleCount!=null?'<details><summary>来源渠道与标题分析</summary><p>分析标题 '+number(skill.titleCount)+' 条。</p>'+(sourceDist.length?table(['分类','项目','次数'],sourceDist):'<p>本次未留存可展示的分类分布。</p>')+'</details>':'')+'</details>';
+      (archive.questions.length?'<details><summary>逐题采样质量（'+archive.questions.length+'）</summary>'+table(['问题','计划','完成','有效','失败','待处理','抽取来源','回答字符'],archive.questions.map(q=>[q.question,...['planned','completed','valid','failed','pending','reference_count','answer_chars'].map(k=>number(q[k]))]))+'</details>':'')+
+      (archive.titleCount!=null?'<details><summary>来源渠道与标题分析</summary><p>分析标题 '+number(archive.titleCount)+' 条。</p>'+(sourceDist.length?table(['分类','项目','次数'],sourceDist):'<p>本次未留存可展示的分类分布。</p>')+'</details>':'')+'</details>';
   }
   async function showRecords(run,container) {
     const ticket=++revision;
@@ -93,7 +93,7 @@ export function mountInsightLive(host,week,{api,escape}) {
       }
       if(ticket!==revision||!container.isConnected)return;
       const records=detail.records.filter(record=>!questionFocus||record.question===questionFocus);
-      container.innerHTML=skillSection(detail.skill);
+      container.innerHTML=archiveSection(detail.analysis);
       if(!detail.fileAvailable){
         const note=document.createElement('p');note.textContent=detail.note;container.append(note);return;
       }
@@ -129,7 +129,7 @@ export function mountInsightLive(host,week,{api,escape}) {
     body.innerHTML='<div class="il-run-head"><h3>'+escape(run.name+' · '+run.target)+'</h3><span>任务完成于 '+escape(formatted(run.finishedAt))+
       '</span></div>'+dayRows(run)+'<div class="il-report-links">'+
       (run.statisticsUrl?'<a href="/api/monitor/runs/'+encodeURIComponent(run.id)+'/statistics" target="_blank" rel="noopener">打开工作台统计 ↗</a>':'')+
-      (run.reportUrl?'<a href="/api/monitor/runs/'+encodeURIComponent(run.id)+'/report" target="_blank" rel="noopener">打开完整 Skill 原报告 ↗</a>':'')+
+      (run.reportUrl?'<a href="/api/monitor/runs/'+encodeURIComponent(run.id)+'/report" target="_blank" rel="noopener">打开采集原始报告 ↗</a>':'')+
       '</div><div data-il-records></div>';
     const container=query('records');
     if(reveal||details.has(run.id)){void showRecords(run,container);return;}

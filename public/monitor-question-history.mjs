@@ -15,14 +15,13 @@ function versionRow(version,escape) {
     diff+'<details><summary>完整题单</summary>'+list(version.questions)+'</details></details>';
 }
 
-export function mountQuestionHistory(panel,{api,escape,schedules}) {
-  const source=panel.querySelector('select');
+export function mountQuestionHistory(panel,{api,escape}) {
   const entries=panel.querySelector('[data-version-rows]');
   const status=panel.querySelector('[role="status"]');
   const more=panel.querySelector('button');
   let scope,sequence=0,cursor=null;
   async function read(append=false) {
-    const token=++sequence, id=source.value;
+    const token=++sequence, id=scope;
     if(!append){entries.replaceChildren();cursor=null;}
     more.hidden=true;
     status.textContent='正在读取题单历史…';
@@ -41,17 +40,10 @@ export function mountQuestionHistory(panel,{api,escape,schedules}) {
       more.hidden=false;
     }
   }
-  source.onchange=()=>read();
   more.onclick=()=>read(cursor!==null);
   panel.ontoggle=()=>{if(panel.open)read();};
   return function selectScope(id) {
-    if(id!==scope){
-      scope=id;
-      const related=schedules.filter(s=>s.executor==='codex'&&(id==='shared'||s.platforms.includes(id)));
-      source.innerHTML='<option value="'+escape(id)+'">当前题单</option>'+related.map(s=>
-        '<option value="'+escape('schedule:'+s.id)+'">排期 · '+escape(s.name)+'</option>').join('');
-      source.closest('label').hidden=!related.length;
-    }
+    scope=id;
     if(panel.open)read();
   };
 }

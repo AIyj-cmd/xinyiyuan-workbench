@@ -18,10 +18,10 @@
 @media(max-width:40rem){.insights-page .il-tools label:last-child { flex-basis:100%; }}
 .insights-page .il-report-links,.insights-page .il-report-stats { display:flex; flex-wrap:wrap; align-items:baseline; gap:.4rem .8rem; margin:.6rem 0; font-size:.86rem; }
 .insights-page .il-report-stats span { border:1px solid #d6e2e9; border-radius:.4rem; padding:.28rem .55rem; }
-.insights-page .il-skill { padding:.65rem; border:1px solid #d6e2e9; border-radius:.55rem; }
-.insights-page .il-skill details { margin-top:.5rem; }
-.insights-page .il-skill summary { cursor:pointer; font-weight:600; }
-.insights-page .il-skill p { margin:.45rem 0; font-size:.85rem; color:#526576; }
+.insights-page .il-archive { padding:.65rem; border:1px solid #d6e2e9; border-radius:.55rem; }
+.insights-page .il-archive details { margin-top:.5rem; }
+.insights-page .il-archive summary { cursor:pointer; font-weight:600; }
+.insights-page .il-archive p { margin:.45rem 0; font-size:.85rem; color:#526576; }
 .insights-page .il-table { overflow:auto; max-height:28rem; max-width:100%; margin:.6rem 0; }
 .insights-page .il-table table { width:100%; font-size:.8rem; border-collapse:collapse; }
 .insights-page .il-table th,.insights-page .il-table td { padding:.4rem; border-bottom:1px solid #d6e2e9; text-align:left; }

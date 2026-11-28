@@ -1,12 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { runInNewContext } from 'node:vm';
 import { openStore } from '../lib/store.mjs';
 import { publicationStatus } from '../lib/publication-status.mjs';
 import { boardChartData } from '../public/board-charts.mjs';
 import { jobsByDraft, publicationCounts } from '../public/publication.mjs';
-import { editorReceipt, receiptFromTab } from '../lib/editor-receipt.mjs';
-import { executeBatch } from '../lib/publishing-batch-agent.mjs';
 
 test('稿件跨渠道及多个版本时，稿件库、队列筛选和工作台采用同一份回执', t=>{
   const store=openStore(':memory:');
@@ -34,7 +31,7 @@ test('稿件跨渠道及多个版本时，稿件库、队列筛选和工作台�
   assert.equal(store.job(first).status,'pending');
 });
 
-test('手动发布按篇数和实际日期与 Agent 回执汇总，昨日、七天、三十天、累计各自归属',t=>{
+test('手动发布按篇数和实际日期与平台回执汇总，昨日、七天、三十天、累计各自归属',t=>{
   const now = new Date('2026-11-22T16:05:00Z');
   t.mock.timers.enable({apis:['Date'],now});
   const store = openStore(':memory:');
@@ -47,8 +44,8 @@ test('手动发布按篇数和实际日期与 Agent 回执汇总，昨日、七�
   manual('2026-10-10',4);
   manual('2026-11-23',7,'pending');
   const draft = store.createDraft({title:'平台定时稿',body:'正文'});
-  const [agent] = store.createJobs({draftId:draft.id,platformIds:[channel]}).jobs;
-  const receipts = [{task:agent.id, state:'scheduled', confirmedAt:now.toISOString(),platformAt:'2026-11-26T18:00'}];
+  const [job] = store.createJobs({draftId:draft.id,platformIds:[channel]}).jobs;
+  const receipts = [{task:job.id, state:'scheduled', confirmedAt:now.toISOString(),platformAt:'2026-11-26T18:00'}];
   const jobs = store.workspace(receipts).jobs;
   const counts = publicationCounts(jobs);
   assert.equal(counts.published,22);
@@ -172,93 +169,6 @@ test('平台接受定时即记已发布，跨日按确认日统计，原目标�
   assert.equal(publicationStatus({...base,status:'published',url:''}).state,'awaiting_receipt');
   assert.equal(publicationStatus(base,{state:'manual',platformAt:'2026-11-23T09:00',
     observation:{state:'withdrawn',observedAt:'2026-11-23T09:40:00Z',platformAt:null}}).state,'withdrawn');
-});
-
-test('同一发布页的成功提示只记当前篇，排除旧提示、草稿和上传提示',async ()=>{
-  const values=new Map(), env={texts:['发布成功']};
-  const origin='https://mp.toutiao.com';
-  const sandbox={location:{origin},window:{},performance:{timeOrigin:100},document:{body:{},
-    querySelectorAll:()=>env.texts.map(innerText=>({innerText,checkVisibility:()=>true,closest:()=>null}))},
-    sessionStorage:{getItem:k=>values.get(k),setItem:(k,v)=>values.set(k,v)},
-    MutationObserver:class {constructor(cb){env.changed=cb;} observe(){} disconnect(){}}};
-  const receipt=runInNewContext('('+editorReceipt.toString()+')',sandbox);
-  const reservedAt='2026-11-23T07:00:00Z';
-  const invoke=(op,id='id',scheduledAt=null)=>receipt(op,origin,id,'本篇',reservedAt,scheduledAt);
-  invoke('arm');
-  assert.equal(invoke('read'),null);
-  env.texts=['图片上传成功','草稿保存成功','发布完成后可查看作品','发布未完成','是否确认发布'];env.changed();
-  assert.equal(invoke('read'),null);
-  env.texts=['提交成功，正在审核'];env.changed();
-  assert.equal(invoke('read').receiptState,'submitted');
-  assert.equal(invoke('read','另一个任务'),null);
-  const at='2026-11-23T17:24+08:00';
-  invoke('arm','next',at);
-  env.texts=['定时发布完成'];env.changed();
-  assert.equal(invoke('read','next',at).receiptState,'scheduled');
-  assert.equal(invoke('read','next',at).platformAt,'2026-11-23T17:24');
-  let reads=0;
-  const page={getActivePage:()=> '提交的标签页',evaluate:async fn=>{
-    assert.equal(fn,editorReceipt);reads++;return invoke('read','next',at);
-  }};
-  const result=await receiptFromTab(page,origin,{slot:{taskId:'next',title:'本篇',scheduledAt:at},reservedAt},()=>assert.fail());
-  assert.equal(result.receiptState,'scheduled');
-  assert.equal(reads,1);
-  env.texts=['发布完成'];invoke('arm','third');
-  assert.equal(invoke('read','third'),null);
-  env.texts=[];env.changed();
-  env.texts=['发布完成'];env.changed();
-  assert.equal(invoke('read','third').receiptState,'published');
-  invoke('arm','fourth',at);
-  env.texts=['文章发布完成！'];env.changed();
-  assert.equal(invoke('read','fourth',at).receiptState,'scheduled');
-  assert.equal(invoke('read','third').receiptState,'published');
-  invoke('arm','fifth',at);
-  sandbox.window.__xyyFinalSubmit('另一篇');
-  assert.equal(invoke('read','fifth',at),null);
-  sandbox.window.__xyyFinalSubmit('本篇');
-  assert.equal(invoke('read','fifth',at).receiptSource,'agent_submit');
-  const missing={getActivePage:()=>true,evaluate:async()=>null,goto:()=>assert.fail('不可打开页面')};
-  assert.equal(await receiptFromTab(missing,origin,{slot:{taskId:'old'},reservedAt},()=>assert.fail('不可翻作品')),null);
-});
-
-for (const name of ['百家号','头条号']) test(name+' 提交当场收到回执，直接结束且无需再次读取页面',async()=>{
-  const done={slot:null,confirmedCount:1,scheduledCount:0};
-  const actions=[];
-  const result=await executeBatch({}, async({action})=>{
-    actions.push(action);
-    if(action==='authorize')return {slot:{position:1,action:'immediate',title:'一篇'}};
-    if(action==='prepare-editor')return {page:'editor'};
-    if(action==='ready')return true;
-    if(action==='reserve')return {maySubmit:true,ticket:'one'};
-    if(action==='submit')return {progress:done};
-    assert.fail(action);
-  },name);
-  assert.equal(result.confirmed,1);
-  assert.deepEqual(actions,['authorize','prepare-editor','ready','reserve','submit']);
-});
-
-test('Agent 收到并保存成功回执后直接办下一篇，重开已完成批次只读本地记录',async ()=>{
-  const done={slot:null,confirmedCount:1,scheduledCount:0};
-  const calls=[];
-  const run=initial=>executeBatch({batchId:'test'},async input=>{
-    calls.push(input.action);
-    switch(input.action) {
-      case 'authorize':return initial;
-      case 'prepare-editor':return {page:'本篇标签页'};
-      case 'ready':return true;
-      case 'reserve':return {maySubmit:true,ticket:'test'};
-      case 'submit':return {clicked:true};
-      case 'read-receipt':
-        assert.equal(input.tab,'本篇标签页');assert.equal(input.record,true);
-        return {progress:done};
-      default:assert.fail('额外的浏览器操作 '+input.action);
-    }
-  },'头条号');
-  assert.equal((await run({slot:{position:1,title:'本篇',action:'immediate'}})).confirmed,1);
-  assert.deepEqual(calls,['authorize','prepare-editor','ready','reserve','submit','read-receipt']);
-  calls.length=0;
-  assert.equal((await run(done)).confirmed,1);
-  assert.deepEqual(calls,['authorize']);
 });
 
 test('撤销剩余渠道后只移出已经发布的对应稿件，未发布的同名原稿继续留库',t=>{

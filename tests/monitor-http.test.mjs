@@ -6,7 +6,9 @@ import { mkdtemp,mkdir,rm,writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createWorkbenchServer } from '../server.mjs';
-import { openStore } from '../lib/store.mjs';
+import { DatabaseSync } from 'node:sqlite';
+import { randomUUID } from 'node:crypto';
+import { createMonitorStore } from '../lib/monitor-store.mjs';
 import { monthlyPublishingSection } from '../lib/monitor/monthly-publishing.mjs';
 
 test('月报发布小结只纳入截至当日的登记，区分零篇、休息和未登记',()=>{
@@ -21,18 +23,15 @@ test('月报发布小结只纳入截至当日的登记，区分零篇、休息�
   assert.match(monthlyPublishingSection(workload,'2026-11-01').paragraphs[0],/尚无已登记/);
 });
 
-test('监测 HTTP 入口提供五个 Agent、规则、单次排期及沙箱内的周报附件',async t=>{
+test('监测页面提供五个平台及历史周报附件',async t=>{
   const root=await mkdtemp(join(tmpdir(),'xyy-monitor-http-'));
   const reports=join(root,'reports'), month=join(reports,'11月');
-  const skillRoot=join(root,'skills'),role=join(skillRoot,'yao-deepseek-crawler');
-  await mkdir(join(role,'scripts'),{recursive:true});
-  for(const name of ['SKILL.md','scripts/preflight.mjs','scripts/deepseek_batch_crawl.mjs'])await writeFile(join(role,name),'');
   await mkdir(month,{recursive:true});
   await writeFile(join(month,'第三周报.html'),'<h1>十一月周报</h1><div class="meta">采集：2026/11/19</div><section id="competition"><table><tr><th>平台</th><th>新亦源提及</th></tr><tr><td>豆包</td><td><small>1/4题</small></td></tr></table></section>');
   await writeFile(join(month,'豆包-20题采集原文.html'),'<p>原文</p>');
   await writeFile(join(month,'2026-10 新亦源 GEO 月报.html'),'<title>2026年10月新亦源 GEO 月报</title><h1>2026年10月新亦源 GEO 月报</h1>');
   const server=createWorkbenchServer({databasePath:join(root,'workbench.sqlite'),now:()=>Date.parse('2026-11-24T12:00:00+08:00'),
-    monitorOptions:{reportRoot:reports,skillRoot,enabled:false,defaultQuestions:['仓配怎么选？']}});
+    monitorOptions:{reportRoot:reports,defaultQuestions:['仓配怎么选？']}});
   server.listen(0,'127.0.0.1');await once(server,'listening');
   t.after(async()=>{await new Promise(done=>server.close(done));await rm(root,{recursive:true,force:true});});
   const api='http://127.0.0.1:'+server.address().port+'/api/';
@@ -57,28 +56,8 @@ test('监测 HTTP 入口提供五个 Agent、规则、单次排期及沙箱内�
   assert.equal((await fetch(monthly+'?month=2026-12')).status,400);
   assert.equal((await fetch(monthly+'?month=2026-13')).status,400);
   assert.equal((await(await fetch(api+'monitor')).json()).platforms.length,5);
-  const rule=await send('monitor/rules/doubao','PUT',{repeat:2});assert.equal((await rule.json()).repeat,2);
-  const task=await send('monitor/schedules','POST',{name:'周报',frequency:'once',date:'2026-11-25',time:'09:00',platforms:['doubao']});
-  assert.equal(task.status,201);const {id}=await task.json();
-  assert.equal((await send('monitor/schedules/'+id,'PATCH',{enabled:false})).status,200);
-  assert.ok((await send('monitor/schedules/'+id,'DELETE')).ok);
-  const enqueue=await send('monitor/runs','POST',{platforms:['doubao']});
-  assert.equal(enqueue.status,202);const [legacy]= (await enqueue.json()).runs;
-  assert.equal(legacy.total,2);assert.ok(!('executor' in legacy));
-  const codex={executor:'codex',platforms:['deepseek'],key:'weekly:2026-11-23',questions:['同一个问题怎么选？']};
-  assert.equal((await send('monitor/runs','POST',{...codex,platforms:['doubao']})).status,409);
-  const direct=await send('monitor/runs','POST',codex);
-  assert.equal(direct.status,202);
-  const [queued]=(await direct.json()).runs;
-  assert.equal(queued.executor,'codex');assert.equal(queued.total,1);
-  const repeated=await send('monitor/runs','POST',codex);
-  assert.equal((await repeated.json()).runs[0].id,queued.id);
-  assert.equal((await send('monitor/runs','POST',{...codex,questions:['换了一个问题']})).status,400);
-  const fixed=await send('monitor/schedules','POST',{...codex,frequency:'weekly',weekday:7,time:'17:35',name:'固定同题复测'});
-  assert.equal(fixed.status,201);
-  const schedule=await fixed.json();
-  assert.deepEqual(schedule.questions,codex.questions);assert.equal(schedule.executor,'codex');
-  assert.equal(schedule.nextAt,Date.parse('2026-11-29T17:35:00+08:00'));
+  for(const [path,method] of [['monitor/rules/doubao','PUT'],['monitor/schedules','POST'],['monitor/runs','POST']])
+    assert.equal((await send(path,method,{})).status,404);
   const history=await(await fetch(api+'monitor/weekly')).json();assert.equal(history.mentionRate,25);
   const location=(await fetch(new URL(history.reportUrl,api),{redirect:'manual'})).headers.get('location');
   const page=new URL(location,api),attachment=new URL('豆包-20题采集原文.html',page);
@@ -94,16 +73,18 @@ test('完成的采集从记录打开统一报告，未完成任务保留状态�
   const root=await mkdtemp(join(tmpdir(),'xyy-run-statistics-'));
   const databasePath=join(root,'workbench.sqlite');
   const stamp=Date.parse('2026-11-24T10:00:00+08:00');
-  const store=openStore(databasePath);
-  let id,pending;
-  try{
+  const id=randomUUID(), pending=randomUUID(), db=new DatabaseSync(databasePath);
+  try {
+    createMonitorStore(db,action=>action());
     const rule={questions:['服务商怎么选？'],target:'新亦源',repeat:1};
-    [id,pending]=store.monitor.start({platforms:['doubao','wenxin']},rule,stamp).map(row=>row.id);
-    assert.equal(store.monitor.claim(stamp).id,id);
-    store.monitor.finish(id,stamp,{metrics:{target:'新亦源',totalSamples:1,naturalSamples:1,mentions:1,
-      days:[{day:'2026-11-24',totalSamples:1,naturalSamples:1,mentions:1,questions:[{kind:'natural',question:rule.questions[0],samples:1,mentions:1}]}]}});
-  }finally{store.close();}
-  const server=createWorkbenchServer({databasePath,now:()=>stamp,monitorOptions:{reportRoot:join(root,'reports'),enabled:false}});
+    const day={day:'2026-11-24',totalSamples:1,naturalSamples:1,mentions:1,questions:[{kind:'natural',question:rule.questions[0],samples:1,mentions:1}]};
+    const metrics={target:rule.target,totalSamples:1,naturalSamples:1,mentions:1,days:[day]};
+    const insert=db.prepare("INSERT INTO monitor_runs(id,platform,status,source,created,finished,rule,done,total,metrics) VALUES(?,?,?,'manual',?,?,?,?,1,?)");
+    insert.run(id,'doubao','done',stamp,stamp,JSON.stringify(rule),1,JSON.stringify(metrics));
+    insert.run(pending,'wenxin','queued',stamp,null,JSON.stringify(rule),0,null);
+    db.prepare('INSERT INTO monitor_sample_days VALUES(?,?,?,?,?,?)').run(id,'doubao',rule.target,Date.parse(day.day+'T00:00:00+08:00'),'2026-11-23',JSON.stringify(day));
+  } finally {db.close();}
+  const server=createWorkbenchServer({databasePath,now:()=>stamp,monitorOptions:{reportRoot:join(root,'reports')}});
   server.listen(0,'127.0.0.1');await once(server,'listening');
   t.after(async()=>{await new Promise(done=>server.close(done));await rm(root,{recursive:true,force:true});});
   const base='http://127.0.0.1:'+server.address().port;

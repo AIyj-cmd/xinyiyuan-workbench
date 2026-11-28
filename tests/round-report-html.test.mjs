@@ -13,12 +13,12 @@ import {readInsightAnswers} from '../lib/monitor/insight-answers.mjs';
 function example(){
   const questions=Array.from({length:20},(_,i)=>({id:i+1,question:(i<16?'如何选择仓配服务':'新亦源提供的服务')+(i+1)+' <&>？',
     kind:i<16?'natural':'brand',scenario:i<3?'仓配选择':null}));
-  const platforms=[...monitorPlatforms].map(([id,name])=>({id,name,method:'网页 · 工作台采集',model:null,skill:null,
+  const platforms=[...monitorPlatforms].map(([id,name])=>({id,name,method:'网页 · 工作台采集',model:null,analysis:null,
     records:questions.map(q=>({...q,body:'第一段 & <script>alert(1)</script>\n  第二段',time:'2026-11-30T04:05:06Z',
       session:q.id===1?'https://chat.example/1':'javascript:alert(1)',mentioned:q.id%2===0,rivalMentioned:q.id%3===0,order:q.id%6===0?'targetFirst':null,
       vendors:q.id%3===0?['甲仓']:[],verification:q.kind==='brand'?'该说法待核验。':null,
       sources:{known:q.id!==19,items:q.id===2||q.id===3?[{title:'来源 <&>',url:'https://ref.example/1',cited:q.id===2?true:null}]:[]}}))}));
-  platforms[0].skill={source:'offline',valid:20,metrics:{top1_samples:3,sentiment_total:2,sentiments:{positive:2}}};
+  platforms[0].analysis={source:'saved',valid:20,metrics:{top1_samples:3,sentiment_total:2,sentiments:{positive:2}}};
   return {week:'2026-11-23',end:'2026-11-29',scheduleId:'test',occurrence:1795827600000,
     sampledFrom:'2026-11-28',sampledThrough:'2026-11-30',questions,platforms,vendors:['甲仓','乙仓'],
     facts:[{title:'示例事实',text:'可核对的事实',source:'https://fact.example/' }],comparison:null};
@@ -29,7 +29,7 @@ const tags=(doc,name)=>DomUtils.getElementsByTagName(name,doc.children);
 test('完整周报生成主报告和十附件，原有看板解析品牌、场景、来源题号和真实采样日',()=>{
   const b=example(),files=renderRoundReports(b),html=files.get(main);
   assert.equal(files.size,11);
-  assert.match(files.get('豆包-GEO报告.html'),/本地规则分析器根据本轮原答生成/);
+  assert.match(files.get('豆包-GEO报告.html'),/本表取自采集任务留存的分析结果/);
   assert.match(html,/data-workbench-round="1795827600000" data-workbench-week="2026-11-23"/);
   const parsed=parseWeeklyHtml(html);
   assert.equal(parsed.totalSamples,100);
@@ -51,7 +51,6 @@ test('完整周报生成主报告和十附件，原有看板解析品牌、场�
   const item=extra.sources.catalogs[0].items[0];
   assert.equal(item.cited,'至少 1 题，另有 1 题未标记');
   assert.deepEqual(item.questionRefs.filter(p=>p.href).map(p=>p.label),['Q02','Q03']);
-  assert.match(html,/<!--workbench-review-start--><section id="review">/);
   const documents=new Map([...files].map(([name,source])=>[name,parseDocument(source)]));
   for(const [name,doc] of documents){
     assert.equal(tags(doc,'script').length,0);

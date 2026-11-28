@@ -1,4 +1,4 @@
-import { mountBatchExecution, pendingScheduleTime } from './queue-execution.mjs';
+import { mountBatchReceipts, pendingScheduleTime } from './batch-receipts.mjs';
 import { mountScheduleConflicts } from './schedule-conflicts.mjs';
 
 const clock = new Intl.DateTimeFormat('zh-CN', {
@@ -26,6 +26,7 @@ function articleOptions(articles,escape) {
 
 function timeLabel(slot, plan) {
   if (slot.scheduledAt) return clock.format(new Date(slot.scheduledAt));
+  if (plan.scheduleFrom === 'firstAt') return slot.position === 1 ? '时间待定' : '首篇后 ' + slot.offsetMinutes + ' 分钟';
   if (slot.action==='scheduled'||slot.position>1)return pendingScheduleTime(plan,slot);
   return plan.firstAt ? plan.firstAt.replaceAll('-', '/').replace('T', ' ') : '首篇发布时';
 }
@@ -73,7 +74,7 @@ export async function mountPlatformBatch(
           '</th><td>' +
           article +
           '</td><td data-method>' +
-          (slot.action === 'immediate' ? '首篇提交' : '平台定时') +
+          (plan.scheduleFrom === 'firstAt' ? (slot.position === 1 ? '首篇' : '后续稿件') : (slot.action === 'immediate' ? '首篇提交' : '平台定时')) +
           '</td><td data-time>' +
           escape(timeLabel(slot,plan)) +
           '</td>' + (batchId ? '<td data-receipt>—</td>' : '') + '</tr>'
@@ -98,8 +99,8 @@ export async function mountPlatformBatch(
       '<form class="panel batch-plan">' +
       '<div class="batch-toolbar">' +
       (batchId
-        ? '<h2>排期与执行进度</h2>'
-        : '<div class="field"><label for="batch-first-at">首篇开始时间（北京时间，留空则委托后开始）</label>' +
+        ? '<h2>排期与发布回执</h2>'
+        : '<div class="field"><label for="batch-first-at">首篇计划时间（北京时间，可留空）</label>' +
           '<input id="batch-first-at" type="datetime-local" step="60" value="' +
           escape(plan.firstAt) +
           '"></div>') +
@@ -108,23 +109,19 @@ export async function mountPlatformBatch(
           summaries +
           '</select></div>'
         : '') +
-      '</div>' + (batchId ? '<div class="batch-execution" data-execution><strong role="status"></strong><progress class="feature-progress" aria-label="已发布篇数" value="0" max="' + plan.slots.length + '"></progress><p data-run-note></p>' +
-        '<div class="batch-actions"><button class="btn primary" type="button" data-delegate hidden>交给 Agent 发布</button>' +
-        '<button class="btn secondary" type="button" data-cancel-run hidden>撤回委托</button>' +
-        '<a class="text-link" href="#platforms" data-bind-link hidden>去绑定账号</a></div></div>'
+      '</div>' + (batchId ? '<div class="batch-receipts" data-receipts><strong role="status"></strong><progress class="feature-progress" aria-label="已发布篇数" value="0" max="' + plan.slots.length + '"></progress></div>'
         : '<div class="batch-selection"><p class="batch-count" role="status"></p>' +
           '<button type="button" class="btn secondary" data-fill-articles>一键补充文章</button></div>') +
       '<section class="schedule-conflicts" data-schedule-conflicts aria-label="排期冲突预览"></section>' +
       '<p class="form-error" role="alert" hidden></p><div class="table-scroll" role="region" tabindex="0" aria-label="' + escape(platform.name) + '排期明细">' +
-      '<table><thead><tr><th scope="col">篇次</th><th scope="col">稿件</th><th scope="col">发布方式</th><th scope="col">计划时间（北京时间）</th>' + (batchId ? '<th scope="col">发布回执</th>' : '') + '</tr></thead>' +
+      '<table><thead><tr><th scope="col">篇次</th><th scope="col">稿件</th><th scope="col">安排</th><th scope="col">计划时间（北京时间）</th>' + (batchId ? '<th scope="col">发布回执</th>' : '') + '</tr></thead>' +
       '<tbody>' +
       rows +
       '</tbody></table></div><div class="form-footer">' +
       '<a class="btn secondary" href="#drafts">稿件库</a>' +
       (batchId
         ? '<details><summary>更多</summary><a class="text-link" href="/api/' + channel + '/batches/' + encodeURIComponent(batchId) + '?download=1">导出排期 JSON</a></details>'
-        : '<div class="batch-actions"><button type="submit" value="save" class="btn secondary">仅保存排期</button>' +
-          '<button type="submit" value="delegate" class="btn primary">保存并交给 Agent 发布</button></div>') +
+        : '<button type="submit" class="btn primary">保存排期</button>') +
       '</div></form>';
     const count = root.querySelector('.batch-count');
     const start = root.querySelector('#batch-first-at');
@@ -136,7 +133,7 @@ export async function mountPlatformBatch(
       );
     if (batchId) {
       root.querySelector('form').addEventListener('submit', e => e.preventDefault());
-      mountBatchExecution(root, { platform, plan, api, showBatchProgress, formatTime: date => clock.format(date) });
+      mountBatchReceipts(root, { platform, plan, api, showBatchProgress, formatTime: date => clock.format(date) });
       return;
     }
     const fields = [...root.querySelectorAll(selector)];
@@ -227,11 +224,9 @@ export async function mountPlatformBatch(
       let batch;
       try {
         if (draftIds.some(draftHasChanges)) throw new Error('所选稿件有未保存的修改，请先到稿件库保存。');
-        const binding=workspace.bindings?.find(item=>item.platformId===channel && item.source==='chrome');
-        const delegate=e.submitter?.value==='delegate';
         const result=await api(channel + '/batches', {
           method: 'POST',
-          data: {draftIds,firstAt:start.value || null,...(delegate && {delegateAccount:binding?.accountId || binding?.accountName || ''})},
+          data: {draftIds, firstAt:start.value || null},
         });
         batch=result.batch;
         try {
@@ -239,10 +234,8 @@ export async function mountPlatformBatch(
         } catch {
           /* Batch is already saved in the workbench. */
         }
-        if (result.delegationError) throw new Error(result.delegationError);
       } catch (error) {
-        if (batch) notify('排期已保存。' + error.message);
-        else showError(error.message);
+        showError(error.message);
       } finally {
         saving = false;
         if (batch && root.isConnected) {

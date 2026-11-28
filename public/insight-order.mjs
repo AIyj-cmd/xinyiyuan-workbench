@@ -22,7 +22,7 @@ export function renderInsightOrder(week,{escape}) {
       '<span>'+item.both+'</span></div></td><td>'+item.targetFirst+'</td><td>'+item.competitorFirst+'</td></tr>';
   }).join('');
   return '<section class="insight-order-card">'+heading+
-    '<p>'+(round?'本轮定时采集有顺序记录的 ':'原周报有顺序记录的 ')+measured.length+' 个平台，共 '+total+' 条自然选型回答同时提及新亦源和宝时。按两个品牌名称在正文中首次出现的位置计数。</p>'+
+    '<p>'+(round?'本轮采集有顺序记录的 ':'原周报有顺序记录的 ')+measured.length+' 个平台，共 '+total+' 条自然选型回答同时提及新亦源和宝时。按两个品牌名称在正文中首次出现的位置计数。</p>'+
     '<table><caption class="insight-order-caption">各平台同时提及两家品牌的回答数及出现顺序</caption>'+
     '<thead><tr><th scope="col">平台</th><th scope="col">同现回答</th>'+
     '<th scope="col"><i class="insight-order-key insight-order-target" aria-hidden="true"></i>新亦源先</th>'+

@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { createWorkbenchServer } from '../server.mjs';
-import { openProgress } from '../lib/publishing-progress.mjs';
 import { beijingDay, publicationCounts } from '../public/publication.mjs';
 
 async function workbench(t) {
@@ -42,7 +41,6 @@ test('补录和队列共用一条手动记录，重试、改期、改数、删�
   const detail = await request(path);
   const firstTag = detail.headers.get('ETag');
   assert.equal((await detail.json()).kind,'manual');
-  assert.equal((await request(path+'/packet')).status,404);
   await read(path,'PATCH',{platformId:'sohu', quantity:4, day:today, title:'物流案例'}, firstTag);
   assert.equal((await request(path,'DELETE',undefined,firstTag)).status,412);
   assert.equal((await read('jobs/manual','POST',input)).quantity,4);
@@ -54,7 +52,7 @@ test('补录和队列共用一条手动记录，重试、改期、改数、删�
   }
   const snapshot = await read('workspace');
   assert.equal(snapshot.drafts.length,0);
-  assert.deepEqual(snapshot.execution.batches,[]);
+  assert.deepEqual(snapshot.publicationHistory.batches,[]);
   assert.equal(publicationCounts(snapshot.jobs).published,4);
   await request('platforms/sohu','DELETE');
   assert.equal((await read('jobs?view=history&platform=sohu')).jobs[0].quantity,4);
@@ -137,11 +135,9 @@ test('队列以渠道和稿件版本建任务，删源稿后仍能查询快照�
   assert.equal((await list({ q: '回执', status: 'pending' })).counts.published, 1);
   assert.equal((await request('jobs?status=missing')).status, 400);
   assert.equal((await request('jobs?platform=missing')).status, 400);
-  assert.equal((await read(path + '/packet')).article.body, article.body);
   const current = (await request(path)).headers.get('ETag');
   assert.equal((await request(path, 'DELETE', undefined, current)).status, 204);
   assert.equal((await request(path)).status, 404);
-  assert.equal((await request(path + '/packet')).status, 404);
   assert.equal((await request(path, 'PATCH', { note: '迟到的更新' })).status, 404);
   assert.equal((await request(path, 'DELETE')).status, 404);
   assert.deepEqual((await read('workspace')).jobs.map(j => j.id), [toutiao.id]);
@@ -150,7 +146,7 @@ test('队列以渠道和稿件版本建任务，删源稿后仍能查询快照�
 });
 
 for (const [platform, size] of [['baijiahao', 15], ['toutiao', 10]]) {
-  test(platform + ' 任务删除前校验排期变动，删除后原批次留档且不可执行', async t => {
+  test(platform + ' 任务删除前校验排期变动，删除后原批次保留记录及下载', async t => {
     const { request, read } = await workbench(t);
     const drafts = [];
     for (let i = 1; i <= size; i++) drafts.push(await read('drafts', 'POST', { title: '排期稿 ' + i, body: '留档正文 ' + i }));
@@ -167,13 +163,10 @@ for (const [platform, size] of [['baijiahao', 15], ['toutiao', 10]]) {
     const detail = await read(path);
     assert.deepEqual(detail.batchIds, [first.id, second.id].sort());
     assert.equal((await request(path, 'DELETE', undefined, '"' + detail.revision + '"')).status, 204);
-    const ledger = openProgress(':memory:');
-    t.after(() => ledger.close());
     for (const batch of [first, second]) {
       const retained = await read(batchPath + '/' + batch.id);
       assert.deepEqual(retained.removedTaskIds, [original.id]);
       assert.deepEqual(retained.slots, batch.slots);
-      assert.throws(() => ledger.apply(retained, { action: 'authorize' }), /任务已从队列删除/);
       const downloaded = await read(batchPath + '/' + batch.id + '?download=1&firstAt=2027-01-05T08:30');
       assert.deepEqual(downloaded.removedTaskIds, [original.id]);
     }

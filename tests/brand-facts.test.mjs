@@ -50,7 +50,7 @@ test('旧说法逐字反查当前稿及队列快照，按实际回执区分已�
   store.deleteDraft(removed.id);
   ledger.update(original.id,{...standard,version:1,statement:'限乙类测试商品',phrases:[]});
   const stateOf=store.publicationLookup([{task:published.id,state:'scheduled',confirmedAt:'2026-11-26T02:00:00Z'}]);
-  const before=store.jobForPacket(published.id).snapshot;
+  const before=store.job(published.id).snapshot;
   const {matches}=ledger.detail(original.id,1,stateOf);
   assert.deepEqual(matches.drafts.map(r=>r.id),[other.id]);
   assert.equal(matches.drafts[0].match.phrase,'甲类样品');
@@ -58,7 +58,7 @@ test('旧说法逐字反查当前稿及队列快照，按实际回执区分已�
   assert.deepEqual(matches.queue.map(r=>r.id),[queued.id]);
   assert.equal(matches.published[0].match.phrase,standard.statement);
   assert.deepEqual(ledger.detail(original.id,2,stateOf).matches.drafts.map(r=>r.id),[draft.id]);
-  assert.deepEqual(store.jobForPacket(published.id).snapshot,before);
+  assert.deepEqual(store.job(published.id).snapshot,before);
 });
 
 test('正文按可见 Markdown 段落匹配，在当前稿和已发布快照中跳过隐藏地址及跨单元格拼接', t=>{
@@ -82,7 +82,7 @@ test('正文按可见 Markdown 段落匹配，在当前稿和已发布快照中�
   const {matches}=ledger.detail(fact.id,null,stateOf);
   assert.deepEqual(matches.drafts.map(r=>[r.id,r.match]),[[shared.id,{field:'正文',phrase:statement,before:'当前稿',after:'。'}]]);
   assert.deepEqual(matches.published.map(r=>[r.id,r.match]),[[sharedJob,{field:'正文',phrase:statement,before:'满足条件即',after:'。'}]]);
-  assert.equal(store.jobForPacket(sharedJob).snapshot.body,tableBody);
+  assert.equal(store.job(sharedJob).snapshot.body,tableBody);
   assert.deepEqual(matches.queue,[]);
 });
 

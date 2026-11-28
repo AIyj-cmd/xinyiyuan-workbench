@@ -1,16 +1,15 @@
-// Draft previews allow external links. The Skill reader can also resolve local documentation.
-export function renderMarkdown(container, source, localDocument) {
+export function renderMarkdown(container, source) {
   if (!window.markdownit) {
     container.textContent = source;
     return;
   }
   const parser = window.markdownit({ html: false });
   const wordImage = /^\/api\/word-images\/[a-f0-9]{64}(?:\?w=([1-9]\d{0,4})&h=([1-9]\d{0,4}))?$/;
-  parser.validateLink = url => /^(https?:\/\/|mailto:)/i.test(url) || (!localDocument && wordImage.test(url)) || Boolean(localDocument?.(url));
+  parser.validateLink = url => /^(https?:\/\/|mailto:)/i.test(url) || wordImage.test(url);
   const renderImage = parser.renderer.rules.image;
   parser.renderer.rules.image = (tokens, index, options, env, renderer) => {
     const token = tokens[index];
-    const match = !localDocument && wordImage.exec(token.attrGet('src'));
+    const match = wordImage.exec(token.attrGet('src'));
     if (!match) return `<span class="image-placeholder">[图片：${parser.utils.escapeHtml(token.content || '无说明')}]</span>`;
     if (match[1]) {
       token.attrSet('width', match[1]);
@@ -22,14 +21,8 @@ export function renderMarkdown(container, source, localDocument) {
   };
   parser.renderer.rules.link_open = (tokens, index, options, env, renderer) => {
     const token = tokens[index];
-    const reference = localDocument?.(token.attrGet('href'));
-    if (reference) {
-      token.attrSet('href', reference.href);
-      token.attrSet('data-skill-file', reference.file);
-    } else {
-      token.attrSet('target', '_blank');
-      token.attrSet('rel', 'noopener noreferrer');
-    }
+    token.attrSet('target', '_blank');
+    token.attrSet('rel', 'noopener noreferrer');
     return renderer.renderToken(tokens, index, options);
   };
   for (const type of ['th_open', 'td_open']) {

@@ -31,7 +31,7 @@ test('独立工作台可以由系统分配空闲端口', { timeout: 15000 }, asy
   assert.deepEqual((await response.json()).jobs, []);
 });
 
-test('工作台保留八个页面入口，旧页面和操作接口返回 404，已有创作日程和成品保留', async t => {
+test('工作台保留九个页面入口，旧页面和操作接口返回 404，已有创作日程和成品保留', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'workbench-pages-'));
   const databasePath = join(dir, 'workbench.sqlite');
   const artifactDir = join(dir, 'work', '2026-11-26', 'GEO文章');
@@ -56,7 +56,7 @@ test('工作台保留八个页面入口，旧页面和操作接口返回 404，�
   }
   const app = createWorkbenchServer({
     databasePath, workRoot: join(dir, 'work'),
-    monitorOptions: { enabled: false, reportRoot: join(dir, 'reports') },
+    monitorOptions: { reportRoot: join(dir, 'reports') },
   });
   await new Promise(resolve => app.listen(0, '127.0.0.1', resolve));
   t.after(async () => {
@@ -73,6 +73,8 @@ test('工作台保留八个页面入口，旧页面和操作接口返回 404，�
     '/creation.mjs', '/creation-options.mjs', '/api/creation', '/api/creation/',
     '/api/resident', '/api/campus', '/api/planning', '/api/resident/browser-checks/next',
     '/api/resident/display-settings', '/api/resident/reviewed-word/1',
+    '/model-settings.mjs', '/bilibili-agent.mjs', '/api/model-settings', '/api/model-settings/models',
+    '/api/geo/photo-settings','/api/platforms/baijiahao/skill','/api/queue/execution',
   ]) {
     assert.equal((await fetch(base + path)).status, 404, path);
   }
@@ -95,6 +97,21 @@ test('工作台保留八个页面入口，旧页面和操作接口返回 404，�
     const response = await fetch(base + '/api/creation/' + path, { method });
     assert.equal(response.status, 404, method + ' ' + path);
   }
+  const id='00000000-0000-4000-8000-000000000001';
+  for (const [method,path] of [
+    ['GET','jobs/'+id+'/packet'], ['POST','jobs/'+id+'/bilibili-agent'],
+    ['GET','baijiahao/batches/'+id+'/grant'], ['POST','toutiao/batches/'+id+'/execution'],
+    ['GET','baijiahao/batches/'+id+'/check'], ['POST','model-settings/test'],
+    ['POST','mail/letters/1/draft'], ['POST','monitor/runs'], ['POST','monitor/runs/'+id+'/retry'],
+    ['PUT','monitor/rules/doubao'], ['GET','monitor/skills/doubao'], ['POST','monitor/schedules'],
+  ]) {
+    assert.equal((await fetch(base+'/api/'+path,{method})).status,404,path);
+  }
+  const oldSave=await fetch(base+'/api/toutiao/batches',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({delegateAccount:'旧客户端'})});
+  assert.equal(oldSave.status,410);
+  const history=await (await fetch(base+'/api/queue/history')).json();
+  assert.deepEqual(history,{batches:[],receipts:[]});
   const db = new DatabaseSync(databasePath, { readOnly: true });
   try {
     assert.equal(db.prepare("SELECT enabled FROM creation_tasks WHERE id='existing-task'").get().enabled, 1);
@@ -104,7 +121,7 @@ test('工作台保留八个页面入口，旧页面和操作接口返回 404，�
     db.close();
   }
   assert.deepEqual(await readFile(artifact), bytes);
-  for (const route of ['workspace', 'drafts', 'jobs', 'platforms', 'workload/2026-11', 'monitor', 'mail', 'logs', 'model-settings']) {
+  for (const route of ['workspace', 'drafts', 'jobs', 'platforms', 'workload/2026-11', 'monitor', 'mail', 'logs']) {
     const response = await fetch(base + '/api/' + route);
     assert.equal(response.status, 200, route);
     assert.match(response.headers.get('Content-Type'), /application\/json/);

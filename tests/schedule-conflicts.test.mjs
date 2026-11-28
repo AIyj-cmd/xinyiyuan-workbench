@@ -6,7 +6,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openStore } from '../lib/store.mjs';
 import { scheduleAccountHash, scheduleConflictPreview } from '../lib/schedule-conflicts.mjs';
-import { initChannelJournal } from '../lib/resident-channel-admin-journal.mjs';
 import { createWorkbenchServer } from '../server.mjs';
 
 const day = '2030-01-07';
@@ -16,15 +15,25 @@ const emptyHistory = () => ({ accounts:[], receipts:[], targets:[] });
 
 function fixture(t, database = ':memory:') {
   const store = openStore(database);
-  initChannelJournal(store.db);
   t.after(() => store.close());
   let counter = 0;
   const bind = (platform, account) => store.bindVerifiedAccount(platform, { accountName:account,
     accountId:account, checkedAt:new Date().toISOString() });
   function save(platform, firstAt, size = 1, options = {}) {
-    const draftIds = Array.from({ length:size }, () =>
-      store.createDraft({ title:'隔离稿件 ' + ++counter, body:'仅用于本地排期测试。' }).id);
-    return store.createBatch(platform, { draftIds, firstAt, ...options }, randomUUID()).batch;
+    // Previous versions saved partial batches and continuation links in the same archive.
+    const slots = Array.from({length:size}, (_, index) => {
+      const draft = store.createDraft({ title:'隔离稿件 ' + ++counter, body:'仅用于本地排期测试。' });
+      const [job] = store.createJobs({draftId:draft.id, platformIds:[platform]}).jobs;
+      return {position:index + 1, taskId:job.id, draftId:draft.id, title:draft.title,
+        action: index || options.scheduleAfter?.length ? 'scheduled' : 'immediate', scheduledAt:null};
+    });
+    const id = randomUUID();
+    const batch = {id, slots, firstAt, platformId:platform, intervalMinutes:20,
+      createdAt:new Date().toISOString(), scheduleFrom:'platform-window',
+      scheduleAccountHash:scheduleAccountHash(store.verifiedBinding(platform)), ...options};
+    store.db.prepare(`INSERT INTO ${platform}_batches(id,fingerprint,plan,created_at) VALUES(?,?,?,?)`)
+      .run(id,id,JSON.stringify(batch),batch.createdAt);
+    return batch;
   }
   return {store, bind, save, preview:(platform, firstAt, batchId, history = emptyHistory()) =>
     scheduleConflictPreview(store, platform, {firstAt, batchId}, history, now)};
@@ -50,6 +59,19 @@ for (const platform of ['baijiahao', 'toutiao']) test(platform + ' 跨日重叠�
   assert.equal(f.preview(platform, null, late.id).existing.some(s => s.batchId === late.id), false);
 });
 
+test('按新时刻表检查冲突，删除单篇仍保留其他时段', t => {
+  const f = fixture(t);
+  f.bind('toutiao', '当前账号');
+  const draftIds = Array.from({length:10}, (_, i) => f.store.createDraft({title:'上午稿 '+i, body:'正文'}).id);
+  const {batch} = f.store.createBatch('toutiao', {firstAt:at('08:00'), draftIds});
+  assert.equal(f.preview('toutiao', at('08:20')).matches.find(item => item.position === 1).existing.at, at('08:20'));
+  f.store.deleteJob(batch.slots[1].taskId, '*');
+  const after = f.preview('toutiao', at('08:20'));
+  assert.equal(after.matches.some(item => item.position === 1), false);
+  assert.equal(after.existing.length, 9);
+  assert.ok(after.existing.every(slot => slot.source === '本地计划'));
+});
+
 test('平台回执和最新观察优先，已撤回、删除和其他批次的回执不占用时段', t => {
   const f = fixture(t), platform = 'toutiao';
   f.bind(platform, '发稿账号');
@@ -72,7 +94,7 @@ test('平台回执和最新观察优先，已撤回、删除和其他批次的�
   ]);
 });
 
-test('未绑定、未定时和缺少账号的旧排期分别提示，委托账号优先于保存时账号', t => {
+test('未绑定、未定时和缺少账号的旧排期分别提示，平台回执账号优先于保存时账号', t => {
   const f = fixture(t), platform = 'baijiahao';
   assert.equal(f.preview(platform, null).accountName, null);
   f.save(platform, at('08:00'));
@@ -106,7 +128,7 @@ test('续排跟随同账号前批尾篇，已过的手动开始时间按现在�
   assert.equal(f.preview(platform, null, third.id, history).proposedStart, at('09:50'));
 });
 
-test('两个平台 GET 预览及已存排期无需委托，校验输入并保留执行状态', async t => {
+test('两个平台 GET 预览可查历史排期，校验输入且仅仅读取', async t => {
   const dir = mkdtempSync(join(tmpdir(),'wb-schedule-preview-'));
   t.after(() => rmSync(dir, { recursive:true, force:true }));
   const db = join(dir, 'test.sqlite');
@@ -116,9 +138,7 @@ test('两个平台 GET 预览及已存排期无需委托，校验输入并保留
     f.bind(platform, '隔离账号');
     ids[platform] = f.save(platform, at('09:00')).id;
   }
-  let launches = 0;
-  const server = createWorkbenchServer({databasePath:db, now:() => now, launchAgent:() => { launches++; },
-    monitorOptions:{enabled:false, autoArchive:false, reportRoot:join(dir,'reports')}});
+  const server = createWorkbenchServer({databasePath:db, now:() => now});
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   t.after(() => new Promise(resolve => server.close(resolve)));
   for (const [platform, id] of Object.entries(ids)) {
@@ -129,5 +149,4 @@ test('两个平台 GET 预览及已存排期无需委托，校验输入并保留
     assert.equal((await fetch(address + 'batch=invalid')).status, 400);
     assert.equal(f.store.queueRun(id), undefined);
   }
-  assert.equal(launches, 0);
 });

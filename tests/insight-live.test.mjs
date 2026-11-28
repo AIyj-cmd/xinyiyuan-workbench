@@ -12,9 +12,9 @@ async function fixture(t) {
   const db=new DatabaseSync(':memory:');
   const runRoot=await mkdtemp(join(tmpdir(),'insight-live-'));
   t.after(async()=>{db.close();await rm(runRoot,{recursive:true,force:true});});
-  db.exec(`CREATE TABLE monitor_runs(id TEXT,platform TEXT,status TEXT,rule TEXT,source TEXT,executor TEXT,finished INTEGER,metrics TEXT);
+  db.exec(`CREATE TABLE monitor_runs(id TEXT,platform TEXT,status TEXT,rule TEXT,source TEXT,finished INTEGER,metrics TEXT);
     CREATE TABLE monitor_sample_days(run_id TEXT,platform TEXT,target TEXT,week TEXT,day_start INTEGER,detail TEXT);`);
-  const insert=db.prepare("INSERT INTO monitor_runs VALUES(?,?,?,?,'manual','codex',1,'{}')");
+  const insert=db.prepare("INSERT INTO monitor_runs VALUES(?,?,?,?,'manual',1,'{}')");
   const day=db.prepare('INSERT INTO monitor_sample_days VALUES(?,?,?,?,0,?)');
   for(const [id,target] of [[uuid,'新亦源鞋服云仓'],[other,'其他目标']]){
     insert.run(id,'wenxin','done',JSON.stringify({target,aliases:[target==='其他目标'?'其他':'新亦源'],questions:['选什么仓'],repeat:2}));
@@ -64,13 +64,13 @@ test('未完成、跨周、错误链接及已移走的采集文件不会泄露�
   await assert.rejects(readInsightLive({...f,runId:uuid}),{status:404});
 });
 
-test('Skill 顺位以任务全部有效答案为分母，复核仅返回测量字段，原报告入口以真实文件为准',async t=>{
+test('历史顺位以任务全部有效答案为分母，复核仅返回测量字段，原报告入口以真实文件为准',async t=>{
   const f=await fixture(t);
   const report=join(f.runRoot,uuid,'report');
   const initial=await readInsightLive({...f,runId:uuid});
   assert.equal(initial.run.statisticsUrl,'/api/monitor/runs/'+uuid+'/statistics');
   assert.equal(initial.run.reportUrl,undefined);
-  assert.equal(initial.skill,undefined);
+  assert.equal(initial.analysis,undefined);
   await mkdir(report);
   await writeFile(join(report,'report.html'),'<title>实体分析</title>');
   const saved={
@@ -82,20 +82,20 @@ test('Skill 顺位以任务全部有效答案为分母，复核仅返回测量�
   const summary=join(report,'summary.json');
   await writeFile(summary,JSON.stringify(saved));
   const result=await readInsightLive({...f,runId:uuid});
-  assert.equal(result.skill.valid,3);
-  assert.equal(result.skill.metrics.top1_samples,1);
-  assert.deepEqual(result.skill.metrics.sentiments,{positive:4,neutral:1,negative:1});
-  assert.equal(result.skill.reviewed,6);
-  assert.equal(result.skill.competitors[0].top1_samples,2);
-  assert.deepEqual(result.skill.questions[0],{question:'选什么仓',valid:2});
-  assert.deepEqual(result.skill.distributions['来源渠道'],[{name:'新闻',count:2}]);
+  assert.equal(result.analysis.valid,3);
+  assert.equal(result.analysis.metrics.top1_samples,1);
+  assert.deepEqual(result.analysis.metrics.sentiments,{positive:4,neutral:1,negative:1});
+  assert.equal(result.analysis.reviewed,6);
+  assert.equal(result.analysis.competitors[0].top1_samples,2);
+  assert.deepEqual(result.analysis.questions[0],{question:'选什么仓',valid:2});
+  assert.deepEqual(result.analysis.distributions['来源渠道'],[{name:'新闻',count:2}]);
   assert.equal(result.run.reportUrl,'/api/monitor/runs/'+uuid+'/report');
   assert.doesNotMatch(JSON.stringify(result),/private\/file|secret\/cache/);
   await rm(f.file);
-  assert.equal((await readInsightLive({...f,runId:uuid})).skill.metrics.top3_samples,2);
+  assert.equal((await readInsightLive({...f,runId:uuid})).analysis.metrics.top3_samples,2);
   saved.target.entity='其他目标';
   await writeFile(summary,JSON.stringify(saved));
-  assert.equal((await readInsightLive({...f,runId:uuid})).skill,undefined);
+  assert.equal((await readInsightLive({...f,runId:uuid})).analysis,undefined);
   f.db.prepare('UPDATE monitor_runs SET metrics=NULL WHERE id=?').run(uuid);
   await rm(join(report,'report.html'));
   await symlink(summary,join(report,'report.html'));

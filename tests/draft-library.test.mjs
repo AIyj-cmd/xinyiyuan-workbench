@@ -38,9 +38,9 @@ test('稿件可按四个字段查询，修改和删除只影响选定的稿件�
   assert.equal((await request(path, 'DELETE')).status, 404);
   assert.deepEqual(await search('复核'), { drafts: [], total: 1 });
   assert.deepEqual((await (await request('drafts')).json()).drafts.map(item => item.id), [other.id]);
-  const packet = await (await request('jobs/' + job.id + '/packet')).json();
-  assert.equal(packet.article.title, original.title);
-  assert.equal(packet.article.body, original.body);
+  const packet = await (await request('jobs/' + job.id)).json();
+  assert.equal(packet.snapshot.title, original.title);
+  assert.equal(packet.snapshot.body, original.body);
 });
 
 test('手动删除进入可搜索的回收站，按原编号恢复，旧删除记录不能覆盖新操作', async t => {
@@ -64,7 +64,7 @@ test('手动删除进入可搜索的回收站，按原编号恢复，旧删除�
   assert.deepEqual(await (await restore(deleted.deletedAt)).json(),draft);
   assert.equal((await (await request('drafts/trash')).json()).total,0);
   assert.equal((await request(path)).status,404);
-  assert.equal((await (await request('jobs/'+job.id+'/packet')).json()).article.body,draft.body);
+  assert.equal((await (await request('jobs/'+job.id)).json()).snapshot.body,draft.body);
   assert.equal((await request('drafts/'+draft.id,'DELETE')).status,204);
   assert.equal((await restore(deleted.deletedAt)).status,409);
 });
