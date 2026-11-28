@@ -1,0 +1,43 @@
+.insights-page .es-panel { margin-block:1rem; padding:clamp(.85rem,2vw,1.6rem); border:1px solid #d7e2ea; border-radius:1rem; background:#fff; color:#163246; }
+.es-panel h2,.es-panel h3 { margin:0; line-height:1.35; }
+.es-panel h2 { font-size:1.3rem; }
+.es-panel h3 { font-size:1rem; }
+.es-panel .es-note { margin:.4rem 0 .9rem; color:#526978; font-size:.84rem; }
+.es-chart-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1rem; margin-block:1rem; }
+.es-chart { padding:1rem; background:#f5f8fa; border-radius:.75rem; min-width:0; }
+.es-legend { display:flex; flex-wrap:wrap; gap:.35rem .7rem; margin-bottom:.65rem; }
+.es-legend span { display:inline-flex; gap:.25rem; align-items:center; font-size:.75rem; }
+.es-legend i { width:.55rem; height:.55rem; display:inline-block; border-radius:.15rem; }
+.es-targetOnly { background:#245bb7; fill:#245bb7; }
+.es-rivalOnly { background:#c27326; fill:#c27326; }
+.es-both { background:#208176; fill:#208176; }
+.es-neither { background:#bbc5d0; fill:#bbc5d0; }
+.es-stack-row,.es-ranks li { display:grid; grid-template-columns:minmax(4.8rem,.8fr) minmax(3rem,3fr) minmax(3rem,.65fr); align-items:center; gap:.5rem; font-size:.84rem; }
+.es-stack-list,.es-ranks { display:grid; gap:.4rem; }
+.es-stack-row svg,.es-ranks svg { width:100%; height:.58rem; overflow:hidden; border-radius:2px; }
+.es-stack-row > span:last-child,.es-ranks strong { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.es-ranks { padding:0; margin:0; list-style:none; }
+.es-fold { border-top:1px solid #e0e6eb; }
+.es-fold > summary { cursor:pointer; padding:.75rem 0; font-weight:650; }
+.es-fold > summary small { margin-left:.35rem; color:#5b7080; font-weight:450; }
+.es-fold-body { padding:0 0 1rem; min-width:0; }
+.es-scroll { overflow:auto; max-height:30rem; max-width:100%; border:1px solid #dbe4eb; border-radius:.6rem; margin-block:.5rem; }
+.es-scroll:focus-visible { outline:2px solid #2464bc; outline-offset:2px; }
+.es-scroll table { border-collapse:separate; border-spacing:0; width:100%; min-width:31rem; font-size:.86rem; line-height:1.52; }
+.es-scroll caption { text-align:left; background:#f5f8f9; font-weight:600; color:#28455b; padding:.6rem; }
+.es-scroll th,.es-scroll td { vertical-align:top; border-bottom:1px solid #e4e9ee; padding:.5rem .65rem; text-align:left; white-space:pre-line; overflow-wrap:anywhere; }
+.es-scroll thead th { position:sticky; top:0; background:#f3f6fa; z-index:2; color:#3c5367; }
+.es-scroll tbody th { position:sticky; left:0; background:#fff; z-index:1; min-width:4.5rem; max-width:20rem; font-weight:600; }
+.es-scroll tbody tr:last-child > * { border-bottom:0; }
+.es-scroll tbody td { min-width:4rem; }
+.es-scroll small { display:block; font-size:.76rem; color:#526978; }
+.es-scroll a { color:#245b9b; text-underline-offset:.14em; }
+.es-cell-detail { font-size:.77rem; margin:.15rem 0; white-space:normal; }
+.es-cell-detail summary { color:#43627e; cursor:pointer; }
+.es-pager,.es-filters { display:flex; align-items:end; gap:.45rem 1rem; flex-wrap:wrap; }
+.es-pager { align-items:center; justify-content:flex-end; margin-block:.6rem; font-size:.82rem; }
+.es-filters label,.es-vendor-search { display:grid; gap:.24rem; font-size:.82rem; color:#526978; margin-block:.55rem; }
+.es-filters input,.es-filters select,.es-vendor-search input { border:1px solid #bac9d5; border-radius:.4rem; padding:.48rem .56rem; background:white; color:#19374a; min-width:0; max-width:100%; font:inherit; }
+.es-vendor-search { max-width:19rem; }
+.es-catalog { margin-top:1rem; }
+@media(max-width:46rem){.es-chart-grid { grid-template-columns:1fr; }.es-scroll tbody th { max-width:37vw; }}

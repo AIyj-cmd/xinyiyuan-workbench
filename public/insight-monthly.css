@@ -1,0 +1,40 @@
+.insights-page .im-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .75rem 1rem;
+  margin-bottom: 1rem;
+}
+.insights-page .im-header h2, .insights-page .im-month h3 {
+  margin: 0;
+  color: #152a43;
+  line-height: 1.4;
+}
+.insights-page .im-header h2 { font-size: clamp(1.15rem, 2vw, 1.45rem); }
+.insights-page .im-month p { margin: .3rem 0 0; color: #526579; font-size: .82rem; line-height: 1.6; }
+.insights-page .im-standalone { padding: 1.2rem; border: 1px solid #d7e1eb; border-radius: .9rem; background: white; }
+.insights-page .im-standalone .im-header { margin: 0; }
+.insights-page .im-month .iv-metric-lead .iv-big { padding-inline-end: 0; }
+.insights-page .im-month h3 { margin-bottom: .6rem; font-size: 1.05rem; }
+.insights-page .im-month .iv-card table { width: 100%; table-layout: fixed; font-variant-numeric: tabular-nums; }
+.insights-page .im-month .iv-card :is(th,td) { padding-block: .65rem; }
+.insights-page .im-month .iv-card :is(th,td):last-child { text-align: end; }
+.insights-page .im-month .iv-card tbody th { overflow-wrap: anywhere; }
+.insights-page .im-month .iv-card a { color: #15599b; text-decoration: underline; text-underline-offset: .18em; }
+.insights-page .im-month .im-weeks th:first-child { width: 35%; }
+.insights-page .im-weeks tbody th small, .insights-page .im-weeks .im-snapshot { display: block; margin-top: .16rem; font-size: .73rem; font-weight: 500; }
+.insights-page .im-weeks tbody th small { color: #526579; }
+.insights-page .im-month .im-bar { display: block; fill: #eaf0f4; margin-top: .3rem; }
+.insights-page .im-weeks .im-bar-fill { fill: #2164ba; }
+.insights-page .im-platforms .im-bar-fill { fill: #117783; }
+.insights-page .im-month .im-note { margin-top: .8rem; }
+.insights-page .im-original {
+  display: block; width: 100%; height: 80vh; height: 80dvh;
+  border: 1px solid #cdd9e4; border-radius: .9rem; background: white;
+}
+.insights-page :is(.im-charts, .im-note) + .im-original { margin-top: 1.5rem; }
+.insights-page .im-charts h4 { margin: 0 0 .6rem; color: #152a43; font-size: 1rem; }
+@media (max-width: 48rem) {
+  .insights-page .im-original { height: 76vh; height: 76dvh; }
+}

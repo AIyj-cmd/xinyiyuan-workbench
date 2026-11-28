@@ -1,0 +1,11 @@
+.data/
+node_modules/
+.env
+.env.*
+/fabu/
+/graphify-out/
+__pycache__/
+*.pyc
+*.sqlite
+*.sqlite-*
+*.log

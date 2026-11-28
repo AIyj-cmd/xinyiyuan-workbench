@@ -1,0 +1,27 @@
+.insights-page .ia-archive {color:#172d47;background:#fff;border:1px solid #d9e4ec;border-radius:1rem;padding:1rem 1.2rem;margin:1rem 0}
+.ia-archive>summary {cursor:pointer;color:#183b58}
+.ia-title {font-size:1.13rem;font-weight:700}
+.ia-body {min-width:0}
+.ia-notice:empty {display:none}
+.ia-select,.ia-query {display:flex;align-items:center;flex-wrap:wrap;gap:.45rem .75rem;font-size:.875rem;margin-block:1rem}
+.ia-select select,.ia-query input {max-width:100%;width:auto;min-height:2.55rem;border:1px solid #acbfcf;background:white;border-radius:.5rem;padding:.4rem .65rem;color:#163954;font:inherit}
+.ia-platform-head,.ia-links,.ia-platform-head>div,.ia-pages {display:flex;align-items:center;flex-wrap:wrap;gap:.6rem 1rem}
+.ia-platform-head {justify-content:space-between}
+.ia-platform-head h3 {margin:0;font-size:1.05rem}
+.ia-platform-head>div,.ia-links {font-size:.86rem}
+.ia-metadata {display:flex;flex-wrap:wrap;gap:.5rem 1.2rem;margin:.8rem 0}
+.ia-metadata dt,.ia-muted,.ia-questions small {color:#526779;font-size:.8rem}
+.ia-metadata dd {margin:0;color:#233d54;font-size:.9rem}
+.ia-questions {list-style:none;margin:0;padding:0}
+.ia-questions li {display:flex;align-items:center;justify-content:space-between;gap:.5rem;border-top:1px solid #e2ebf0}
+.ia-questions button {background:none;color:#19496d;border:0;display:flex;gap:.65rem;text-align:start;padding:.65rem 0;min-width:0;font:inherit;cursor:pointer}
+.ia-questions button span {font-size:.8rem;font-variant-numeric:tabular-nums;color:#587080;flex:none;line-height:1.8}
+.ia-questions small {flex:none}
+.ia-pages,.ia-links {margin-top:.7rem}
+.ia-answer {margin-top:1rem;background:#f4f8fb;border-radius:.75rem;padding:.9rem 1rem;overflow-wrap:anywhere}
+.ia-answer h4 {margin:.1rem 0 .4rem}
+.ia-answer pre {background:#fff;max-height:27rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid #d4dfe6;border-radius:.5rem;padding:.8rem;font:inherit;line-height:1.65}
+.ia-sources summary,.ia-actions summary {cursor:pointer}
+.ia-sources ul {max-height:16rem;overflow:auto}
+.ia-sources li,.ia-actions li {margin:.45rem 0}
+.ia-verification {border-inline-start:3px solid #4d829c;padding-inline-start:.7rem}

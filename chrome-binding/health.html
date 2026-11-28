@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>检查平台账号 · 新亦源工作台</title>
+    <link rel="stylesheet" href="popup.css">
+    <link rel="stylesheet" href="health.css">
+    <script src="health.mjs" type="module"></script>
+  </head>
+  <body>
+    <main class="popup">
+      <header class="popup-heading">
+        <span class="brand" aria-hidden="true">新</span>
+        <h1>检查平台账号</h1>
+      </header>
+      <p>确认 Chrome 授权后，扩展会在此浏览器中打开所选后台，检查登录状态并读取页面显示的账号名称。</p>
+      <ul id="health-targets" aria-label="待检查平台" hidden></ul>
+      <p id="health-status" role="status"></p>
+      <p id="action-error" role="alert"></p>
+      <div class="actions">
+        <button id="authorize-health" class="primary" type="button" hidden>授权并开始检查</button>
+        <a id="workbench-link" hidden>返回工作台</a>
+      </div>
+    </main>
+  </body>
+</html>

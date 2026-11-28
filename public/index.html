@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="新亦源 GEO 文稿编辑、渠道分发与发布记录工作台。">
+    <link rel="icon" href="/favicon.ico" sizes="32x32">
+    <link rel="stylesheet" href="/styles.css">
+    <link rel="stylesheet" href="/monitor.css">
+    <link rel="stylesheet" href="/brand-facts.css">
+    <link rel="stylesheet" href="/schedule-conflicts.css">
+    <link rel="stylesheet" href="/insights.css">
+    <link rel="stylesheet" href="/insight-monthly.css">
+    <link rel="stylesheet" href="/insight-overview.css">
+    <link rel="stylesheet" href="/insight-details.css">
+    <link rel="stylesheet" href="/insight-order.css">
+    <link rel="stylesheet" href="/insight-evidence-stats.css">
+    <link rel="stylesheet" href="/insight-answers.css">
+    <link rel="stylesheet" href="/insight-live.css">
+    <script defer src="/vendor/markdown-it.js"></script>
+    <script type="module" src="/app.mjs"></script>
+    <title>新亦源 GEO 工作台</title>
+  </head>
+  <body>
+    <a class="skip-link" href="#content">跳至主要内容</a>
+    <header class="topbar">
+      <div class="shell topbar-inner">
+        <a class="wordmark" href="#overview" aria-label="新亦源 GEO 工作台首页">
+          <span class="wordmark-text"><strong>新亦<span class="wordmark-accent">源</span></strong><span>GEO 发稿工作台</span></span>
+        </a>
+        <nav class="station-nav" aria-label="主导航">
+          <a href="#overview" data-route="overview" aria-current="page">大屏</a>
+          <a href="#insights" data-route="insights">监测看板</a>
+          <a href="#drafts" data-route="drafts">稿件库</a>
+          <a href="#queue" data-route="queue">发布队列</a>
+          <a href="#platforms" data-route="platforms">平台与 Skill</a>
+          <a href="#workload" data-route="workload">我的工作量</a>
+          <a href="#monitor" data-route="monitor">数据监测</a>
+          <a href="#mail" data-route="mail">官网邮件</a>
+          <a href="#logs" data-route="logs">日志中心</a>
+        </nav>
+        <div class="header-meta">
+          <button class="local-badge" type="button" data-action="agent" aria-label="本地工作区，查看 Agent 发布说明">
+            <span class="connection-dot" aria-hidden="true"></span>本地工作区
+          </button>
+          <a href="#platforms" class="header-chip" id="binding-chip" hidden></a>
+          <button type="button" class="header-chip skill-entry" id="skill-chip" data-action="skill-directory" aria-haspopup="dialog" aria-controls="modal" hidden><span role="status"></span></button>
+          <span class="header-chip" id="queue-chip" hidden></span>
+        </div>
+        <div class="board-clock"><span class="clock-date"></span><time class="clock-time"></time></div>
+      </div>
+    </header>
+    <main id="content" class="shell main" tabindex="-1">
+      <div class="view-head"><div><h1>发布工作台</h1><p>集中编辑稿件、分发渠道并跟踪发布结果。</p></div></div>
+      <p class="startup" role="status">正在加载工作台…</p>
+      <noscript><p>请启用 JavaScript 后使用工作台。</p></noscript>
+    </main>
+    <input id="md-import" type="file" accept=".md,.markdown,.txt,text/markdown,text/plain" hidden>
+    <dialog id="modal" aria-labelledby="dialog-title">
+      <div id="modal-content"></div>
+    </dialog>
+    <div class="toast" role="status" aria-live="polite" id="toast"></div>
+  </body>
+</html>

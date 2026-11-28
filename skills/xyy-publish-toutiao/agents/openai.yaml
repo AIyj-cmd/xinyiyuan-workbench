@@ -1,0 +1,4 @@
+interface:
+  display_name: "头条号图文发布"
+  short_description: "首篇直接提交，连续登记九篇原生定时，沿用正文图片封面"
+  default_prompt: "根据我的发布队列，在已绑定的头条号执行指定批次并记录平台回执。"

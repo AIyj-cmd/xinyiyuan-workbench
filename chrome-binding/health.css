@@ -1,0 +1,33 @@
+body {
+  inline-size: auto;
+  min-block-size: 100dvh;
+  padding: clamp(1rem, 6vw, 4rem) 1rem;
+}
+
+main.popup {
+  max-inline-size: 32rem;
+  margin-inline: auto;
+  padding: clamp(1.25rem, 5vw, 2.25rem);
+  border: 1px solid var(--button);
+  border-radius: 1rem;
+  background: #fff;
+}
+
+h1 { font-size: 1.25rem; }
+
+#health-targets {
+  margin-block: 0 1rem;
+  padding-inline-start: 1.25rem;
+  color: var(--secondary-text);
+}
+
+#health-status:empty { margin: 0; }
+
+#workbench-link {
+  padding: .5rem;
+  color: var(--brand-hover);
+  text-align: center;
+  text-underline-offset: .2em;
+}
+
+#workbench-link:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }

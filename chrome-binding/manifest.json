@@ -1,0 +1,32 @@
+{
+  "manifest_version": 3,
+  "name": "新亦源账号核验",
+  "description": "按需检查发稿渠道登录状态，并将结果显示在本地工作台。",
+  "version": "1.2.7",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA3fqhj6SiuV0hycAWK6Lqy0ilsvBtQshRwonWVdlTZulOeF5QQR6vclhaztL755sskItDc3KMaCbMEaYCyvwRXj7pMflAeQNuuSU0aWlMeCi8Kjkuyx+NuKi6e8LssYCMpDTp29/4vwSde0QQZkimSEzSAZxpNJYaLfSo3tEZiPASlYWSGVzy//enVzwxm6iEEbdlKDLedPYHyBa39c2kkS14X/UktQiIyItEB3vNvjK79ytKRUZXoVXZdM4je0CSYG4sdewuJEu0abCE9mHl8h76RG7/O640SJwYFF5tT9wyv9Ft7EcGqPYvi4Zk/sboqguBMNQcXzzO1K1XdyXGzQIDAQAB",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "optional_host_permissions": [
+    "https://baijiahao.baidu.com/*",
+    "https://mp.toutiao.com/*",
+    "https://member.bilibili.com/*",
+    "https://passport.bilibili.com/*",
+    "https://account.bilibili.com/*",
+    "https://mp.sohu.com/*",
+    "https://mp.163.com/*",
+    "https://om.qq.com/*",
+    "https://mp.weixin.qq.com/*",
+    "https://www.zhihu.com/*",
+    "https://56xyy.com/*"
+  ],
+  "background": {
+    "service_worker": "session-worker.mjs",
+    "type": "module"
+  },
+  "externally_connectable": {
+    "matches": ["http://127.0.0.1/*", "http://localhost/*"]
+  },
+  "action": {
+    "default_title": "新亦源账号核验",
+    "default_popup": "popup.html"
+  }
+}

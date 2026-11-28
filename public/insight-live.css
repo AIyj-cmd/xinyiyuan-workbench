@@ -1,0 +1,28 @@
+.insights-page .il-panel { color:#183146; background:white; border:1px solid #d7e3ec; border-radius:1rem; margin-block:1rem; padding:clamp(.85rem,2vw,1.45rem); }
+.insights-page .il-panel h2 { margin:0; font-size:1.18rem; }
+.insights-page .il-panel h3 { margin:.4rem 0; font-size:1rem; }
+.insights-page .il-caption,.insights-page .il-panel [data-il-state],.insights-page .il-run-head span { color:#526576; font-size:.85rem; line-height:1.55; }
+.insights-page .il-tools { display:flex; align-items:end; flex-wrap:wrap; gap:.75rem; margin:.65rem 0; }
+.insights-page .il-tools[hidden] { display:none; }
+.insights-page .il-tools label { display:grid; gap:.2rem; max-width:100%; font-size:.85rem; }
+.insights-page .il-tools select { border:1px solid #a6b7c5; border-radius:.5rem; padding:.4rem .55rem; background:white; color:#183146; min-height:2.5rem; width:auto; max-width:100%; }
+.insights-page .il-run-head { display:flex; flex-wrap:wrap; align-items:baseline; gap:.3rem 1rem; }
+.insights-page .il-days { display:grid; gap:.4rem; margin:.45rem 0 .75rem; }
+.insights-page .il-days>div { display:flex; gap:.25rem .75rem; flex-wrap:wrap; background:#f2f6f9; padding:.55rem .65rem; font-size:.8rem; border-radius:.4rem; }
+.insights-page .il-record { border-top:1px solid #d7e3ec; padding:.6rem 0; }
+.insights-page .il-record summary { cursor:pointer; font-weight:600; overflow-wrap:anywhere; }
+.insights-page .il-answer-meta { display:flex; flex-wrap:wrap; gap:.35rem .8rem; color:#526576; font-size:.81rem; margin-top:.55rem; }
+.insights-page .il-text { max-width:100%; max-height:32rem; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; font:inherit; line-height:1.7; padding:.75rem; border-left:3px solid #99c2cf; background:#f7fafb; }
+.insights-page .il-record h4 { margin:.6rem 0; }
+.insights-page .il-record li,.insights-page .il-record a { overflow-wrap:anywhere; }
+@media(max-width:40rem){.insights-page .il-tools label:last-child { flex-basis:100%; }}
+.insights-page .il-report-links,.insights-page .il-report-stats { display:flex; flex-wrap:wrap; align-items:baseline; gap:.4rem .8rem; margin:.6rem 0; font-size:.86rem; }
+.insights-page .il-report-stats span { border:1px solid #d6e2e9; border-radius:.4rem; padding:.28rem .55rem; }
+.insights-page .il-skill { padding:.65rem; border:1px solid #d6e2e9; border-radius:.55rem; }
+.insights-page .il-skill details { margin-top:.5rem; }
+.insights-page .il-skill summary { cursor:pointer; font-weight:600; }
+.insights-page .il-skill p { margin:.45rem 0; font-size:.85rem; color:#526576; }
+.insights-page .il-table { overflow:auto; max-height:28rem; max-width:100%; margin:.6rem 0; }
+.insights-page .il-table table { width:100%; font-size:.8rem; border-collapse:collapse; }
+.insights-page .il-table th,.insights-page .il-table td { padding:.4rem; border-bottom:1px solid #d6e2e9; text-align:left; }
+.insights-page .il-table thead th { position:sticky; top:0; background:#eef4f7; }

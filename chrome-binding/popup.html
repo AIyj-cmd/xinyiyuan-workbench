@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>新亦源账号核验</title>
+    <link rel="stylesheet" href="popup.css">
+    <script src="popup.mjs" type="module"></script>
+  </head>
+  <body>
+    <main class="popup">
+      <header class="popup-heading">
+        <span class="brand" aria-hidden="true">新</span>
+        <h1>新亦源账号核验</h1>
+      </header>
+      <p id="tab-status" role="status">正在识别当前标签页…</p>
+      <p id="action-error" role="alert"></p>
+      <div class="actions">
+        <button id="check-action" class="primary" type="button" hidden>核验当前页面</button>
+        <button id="platforms-action" type="button">查看工作台状态</button>
+        <button id="bind-action" type="button" hidden>查看此渠道</button>
+      </div>
+    </main>
+  </body>
+</html>

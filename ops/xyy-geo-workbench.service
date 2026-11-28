@@ -1,0 +1,17 @@
+[Unit]
+Description=新亦源 GEO 工作台
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/data/Workbench
+ExecStart=%h/.local/bin/node server.mjs
+Environment=PORT=4173
+Environment="PATH=%h/.local/bin:%h/.bun/bin:%h/.local/share/pnpm:/usr/local/bin:/usr/bin:/bin"
+Restart=always
+RestartSec=8
+TimeoutStopSec=90
+KillMode=mixed
+
+[Install]
+WantedBy=default.target

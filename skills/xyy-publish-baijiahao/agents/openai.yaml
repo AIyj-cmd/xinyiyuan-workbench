@@ -1,0 +1,4 @@
+interface:
+  display_name: "百家号草稿与批量排期"
+  short_description: "从队列直接发布首篇，连续设置其余十四篇的平台定时。支持单篇私有草稿及本地预演。"
+  default_prompt: "使用 $xyy-publish-baijiahao 预演百家号 15 篇排期，本次只生成本地计划。"

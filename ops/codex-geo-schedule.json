@@ -1,0 +1,22 @@
+{
+  "continuousWeekdayFrom": "2026-11-30",
+  "legacyWeekday": [
+    {"hour": 10, "phase": "plan", "title": "确定当日选题", "detail": "沿用周末确定的方向，结合已发稿件和待办安排当天选题。"},
+    {"hour": 11, "phase": "create", "title": "创作当日 Word 稿件", "detail": "按已确定的选题创作原生 Word，并使用已授权的仓库实拍。"},
+    {"hour": 12, "phase": "review_publish", "title": "审核并接续发布", "detail": "核实关键事实和格式。通过的稿件当场委托发布。"},
+    {"hour": 16, "phase": "close", "title": "补办并结算回执", "detail": "接续已有合格稿，再按实际提交和定时受理回执结算。"}
+  ],
+  "weekday": [
+    {"hour": 9, "phase": "workday", "title": "连续创作、自检和派单", "detail": "读取周末定好的当天计划。创作者自检通过的 Word 随即交给发布员。"},
+    {"hour": 16, "phase": "close", "title": "补办并结算回执", "detail": "从当天未完成的环节接续，按实际提交和定时受理回执结算。"}
+  ],
+  "saturday": [
+    {"hour": 9, "phase": "monitor", "title": "启动五平台监测", "detail": "由工作台按排期采集豆包、元宝、文心、DeepSeek、千问各 20 题。", "monitoring": true},
+    {"hour": 13, "phase": "weekly_review", "title": "检查监测并分析周报", "detail": "采集完成后逐项读全量周报、各平台原答和来源链接。"},
+    {"hour": 17, "phase": "weekly_review", "title": "继续周报研究", "detail": "复查报告完整度，梳理需要核实的题目、事实和内容缺口。"}
+  ],
+  "sunday": [
+    {"hour": 10, "phase": "weekly_finalize", "title": "完成周报分析和次周规划", "detail": "核对全份周报和原答，为下周每个工作日定好发文方向、具体选题和证据。"},
+    {"hour": 16, "phase": "weekly_finalize", "title": "完成迭代并更新工作台", "detail": "补齐次周逐日发稿计划，按证据更新监测题单和复测安排。"}
+  ]
+}
